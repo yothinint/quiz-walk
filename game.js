@@ -3,10 +3,14 @@
 
 /* ===================== ปรับแต่งเกมตรงนี้ =====================
    เพิ่มซุ้มได้ด้วยการเพิ่มบรรทัดใน BOOTHS (เรียง x จากน้อยไปมาก)
-   แล้วเลื่อน FINISH_X / WORLD_W ให้อยู่ถัดจากซุ้มสุดท้าย           */
+   แล้วเลื่อน FINISH_X / WORLD_W ให้อยู่ถัดจากซุ้มสุดท้าย
+   - ไม่ใส่ answer = คำถามความเห็น เลือกข้อไหนก็ผ่าน แล้วโชว์ว่าคนเลือกแต่ละข้อกี่ %
+   - ใส่ answer: "..." = คำถามมีข้อถูก ต้องตอบถูกถึงผ่าน                         */
 const BOOTHS = [
-  { x: 1000, q: "1 + 1 = ?", choices: ["1", "2", "3", "4"], answer: "2" },
-  { x: 1650, q: "2 + 2 = ?", choices: ["2", "3", "4", "5"], answer: "4" },
+  { x: 1000, q: "โอ้กระจู๋เพิ่มเมนูอะไรดี",
+    choices: ["ซอฟต์คุกกี้ผัก", "เฟรนฟรายต้ม", "แตงกวาน้ำมันงา", "พิซซ่าหน้าผักรวม"] },
+  { x: 1650, q: "โอ้กระจู๋ควรทำ Marketing อย่างไร",
+    choices: ["ขยายสาขา", "ลดปริมาณอาหาร", "จัดโปรโมชั่น", "ยิง AD"] },
 ];
 const START_X = 240;   // จุดเกิด
 const FINISH_X = 2350; // เส้นชัย
@@ -434,24 +438,78 @@ function drawHost() {
   drawChar(hctx, 0, 0, HOST_LOOK, 1, hostMood === "happy" ? t * 14 : t * 3, hostMood === "happy", t, 1, hostMood);
   hctx.restore();
 }
+const isPoll = (b) => b.answer === undefined;
+// สัดส่วนคนเลือกแต่ละข้อ — ตอนนี้สุ่มไว้ก่อน (สุ่มครั้งเดียวต่อซุ้ม ต่อการเปิดเกม) รวมกันได้ 100 พอดี
+const pollPct = {};
+function getPct(i) {
+  if (pollPct[i]) return pollPct[i];
+  const n = BOOTHS[i].choices.length;
+  const w = Array.from({ length: n }, () => 8 + Math.random() * 40);
+  const sum = w.reduce((a, v) => a + v, 0);
+  const p = w.map((v) => Math.round((v / sum) * 100));
+  p[p.indexOf(Math.max(...p))] += 100 - p.reduce((a, v) => a + v, 0);
+  return (pollPct[i] = p);
+}
+const POLL_ASK = ["คุณคิดว่ายังไง?", "เลือกตามใจได้เลย ไม่มีผิด!", "ถ้าเป็นคุณ จะเลือกข้อไหน?"];
+const POLL_SAME = ["คิดเหมือนคนส่วนใหญ่เลย!", "ใจตรงกับหลายคนเลยนะ", "เป็นตัวเลือกยอดนิยม!"];
+const POLL_RARE = ["ไอเดียแหวกแนวดีนะ!", "มุมมองไม่เหมือนใครเลย", "ชอบความกล้าคิดต่าง!"];
+
 function openQuiz(i) {
   const b = BOOTHS[i];
+  const poll = isPoll(b);
   quizIdx = i; quizOpen = true; quizLocked = false; hostMood = "ok";
   input.left = input.right = input.kl = input.kr = false;
   $("qNum").textContent = i + 1;
   $("qText").textContent = b.q;
-  $("qBubble").textContent = pick(ASK);
+  $("qText").className = b.q.length > 12 ? "long" : "";
+  $("qBubble").textContent = pick(poll ? POLL_ASK : ASK);
   $("qMsg").textContent = ""; $("qMsg").className = "msg";
+  $("qNext").classList.add("hidden"); $("qLater").classList.remove("hidden");
   const box = $("qChoices"); box.innerHTML = "";
-  b.choices.forEach((ch) => {
+  box.className = "choices" + (poll || b.choices.some((ch) => String(ch).length > 6) ? " list" : "");
+  b.choices.forEach((ch, k) => {
     const bt = document.createElement("button");
-    bt.className = "choice"; bt.textContent = ch;
-    bt.onclick = () => answer(ch, bt);
+    bt.className = "choice";
+    bt.innerHTML = `<span class="no">${k + 1}</span><span class="txt"></span><span class="pct"></span>`;
+    bt.querySelector(".txt").textContent = ch;
+    bt.onclick = () => (poll ? vote(k) : answer(ch, bt));
     box.appendChild(bt);
   });
   $("quiz").classList.remove("hidden");
 }
 function closeQuiz() { quizOpen = false; $("quiz").classList.add("hidden"); }
+function passBooth() {
+  me.c = quizIdx + 1;
+  send({ t: "p", c: me.c });
+  closeQuiz(); updateHud();
+  if (me.c < BOOTHS.length) toast(`ผ่านซุ้มที่ ${me.c} แล้ว! เดินต่อไปอีกนิด →`);
+  else toast("ผ่านครบทุกซุ้มแล้ว! ไปเส้นชัยกัน 🏁");
+}
+function vote(k) {
+  if (quizLocked) return;
+  quizLocked = true;
+  const p = getPct(quizIdx);
+  const btns = [...$("qChoices").children];
+  btns.forEach((bt, j) => {
+    bt.disabled = true;
+    bt.classList.add("voted");
+    if (j === k) bt.classList.add("mine");
+    bt.querySelector(".pct").textContent = p[j] + "%";
+    requestAnimationFrame(() => bt.style.setProperty("--p", p[j] + "%"));
+  });
+  const top = p[k] === Math.max(...p);
+  $("qMsg").innerHTML = "";
+  $("qMsg").append(`${top ? pick(POLL_SAME) : pick(POLL_RARE)} `);
+  const sm = document.createElement("small"); sm.textContent = `${p[k]}% ของผู้เล่นเลือกเหมือนคุณ`;
+  $("qMsg").append(sm);
+  $("qMsg").className = "msg good";
+  $("qBubble").textContent = "ขอบคุณที่ช่วยออกความเห็นนะ!";
+  hostMood = "happy";
+  burst(BOOTHS[quizIdx].x, GY - 130, 25);
+  $("qLater").classList.add("hidden");
+  $("qNext").classList.remove("hidden");
+}
+$("qNext").onclick = passBooth;
 function answer(ch, bt) {
   if (quizLocked || bt.disabled) return;
   const b = BOOTHS[quizIdx];
@@ -462,13 +520,7 @@ function answer(ch, bt) {
     $("qBubble").textContent = "เย้! ไปต่อได้เลย";
     hostMood = "happy";
     burst(b.x, GY - 130);
-    setTimeout(() => {
-      me.c = quizIdx + 1;
-      send({ t: "p", c: me.c });
-      closeQuiz(); updateHud();
-      if (me.c < BOOTHS.length) toast(`ผ่านซุ้มที่ ${me.c} แล้ว! เดินต่อไปอีกนิด →`);
-      else toast("ผ่านครบทุกซุ้มแล้ว! ไปเส้นชัยกัน 🏁");
-    }, 1000);
+    setTimeout(passBooth, 1000);
   } else {
     bt.classList.add("wrong"); bt.disabled = true;
     $("qMsg").textContent = pick(SOFT); $("qMsg").className = "msg soft";
@@ -626,7 +678,8 @@ addEventListener("keydown", (e) => {
     const n = parseInt(e.key, 10);
     const btns = $("qChoices").children;
     if (n >= 1 && n <= btns.length) btns[n - 1].click();
-    if (e.key === "Escape") $("qLater").click();
+    if (e.key === "Enter" && !$("qNext").classList.contains("hidden")) $("qNext").click();
+    if (e.key === "Escape" && !$("qLater").classList.contains("hidden")) $("qLater").click();
     return;
   }
   if (finishOpen) { if (e.key === "Escape" || e.key === "Enter") $("keepBtn").click(); return; }

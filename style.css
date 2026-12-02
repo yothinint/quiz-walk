@@ -95,6 +95,26 @@ h2 { margin: 6px 0 10px; font-size: 26px; font-weight: 600; }
 .choice.right { background: var(--good-bg); border-color: var(--good); color: #2e7d32; box-shadow: 0 4px 0 #a5d6a7; }
 .choice.wrong { background: var(--soft-bg); border-color: #f4b6c6; color: #c0708a; box-shadow: none; animation: shake .35s; cursor: default; }
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
+.choice .no, .choice .pct { display: none; }
+#qText.long { font-size: 24px; letter-spacing: 0; line-height: 1.35; }
+
+/* ตัวเลือกแบบรายการ (ข้อความยาว / โพลความเห็น) */
+.choices.list { grid-template-columns: 1fr; gap: 8px; }
+.choices.list .choice { --p: 0%; position: relative; display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 12px 14px; font-size: 18px; font-weight: 500; overflow: hidden;
+  background: linear-gradient(90deg, #ffe7c7 var(--p), #fff var(--p)); transition: --p .8s ease-out, background .8s; }
+.choices.list .choice .no { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: #ffe2b8; color: var(--accent-dark); font-size: 15px; font-weight: 600; }
+.choices.list .choice .txt { flex: 1; }
+.choice.voted { cursor: default; box-shadow: none; }
+.choice.voted .pct { display: block; font-weight: 600; color: var(--ink-soft); }
+.choice.mine { border-color: var(--accent); color: var(--ink); }
+.choice.mine .no { background: var(--accent); color: #fff; }
+.choice.mine .pct { color: var(--accent-dark); }
+.choices.list .choice.mine { background: linear-gradient(90deg, #ffcf96 var(--p), #fff var(--p)); }
+.msg small { display: block; font-size: 14px; font-weight: 400; color: var(--ink-soft); margin-top: 2px; }
+@property --p { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+
 .msg { min-height: 26px; margin: 12px 0 2px; font-size: 17px; font-weight: 500; }
 .msg.good { color: #2e7d32; }
 .msg.soft { color: var(--soft); }
