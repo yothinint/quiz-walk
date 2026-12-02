@@ -1,0 +1,664 @@
+(() => {
+"use strict";
+
+/* ===================== ปรับแต่งเกมตรงนี้ =====================
+   เพิ่มซุ้มได้ด้วยการเพิ่มบรรทัดใน BOOTHS (เรียง x จากน้อยไปมาก)
+   แล้วเลื่อน FINISH_X / WORLD_W ให้อยู่ถัดจากซุ้มสุดท้าย           */
+const BOOTHS = [
+  { x: 1000, q: "1 + 1 = ?", choices: ["1", "2", "3", "4"], answer: "2" },
+  { x: 1650, q: "2 + 2 = ?", choices: ["2", "3", "4", "5"], answer: "4" },
+];
+const START_X = 240;   // จุดเกิด
+const FINISH_X = 2350; // เส้นชัย
+const WORLD_W = 2750;  // ความยาวโลก
+const SPEED = 260;     // ความเร็วเดิน (พิกเซล/วินาที)
+const GATE_GAP = 46;   // หยุดหน้าซุ้มกี่พิกเซล
+/* ============================================================ */
+
+const COLORS = ["#ff8a65", "#ffca28", "#66bb6a", "#42a5f5", "#ab47bc", "#ec407a", "#26a69a", "#a1887f"];
+const ACCS = [["none", "ไม่ใส่"], ["party", "หมวกปาร์ตี้"], ["bow", "โบว์"], ["crown", "มงกุฎ"], ["sprout", "ต้นอ่อน"], ["horns", "เขาน้อย"]];
+const EMOTES = { wave: "👋", heart: "❤️", haha: "😂" };
+const PRAISE = ["เก่งมาก!", "ถูกต้อง! 🎉", "สุดยอดเลย!", "เยี่ยมไปเลย!"];
+const SOFT = ["เกือบแล้ว! ลองอีกทีนะ", "ไม่เป็นไร ลองใหม่ได้เลย", "ใกล้แล้ว ๆ ลองอีกตัวนะ"];
+const ASK = ["มาลองตอบกันหน่อย!", "ข้อนี้ง่ายนิดเดียว~", "ตอบได้แน่นอน!", "ตอบถูกแล้วไปต่อได้เลย"];
+const FONT = '"Mitr", system-ui, sans-serif';
+
+const params = new URLSearchParams(location.search);
+const ROOM = (params.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
+const SERVER = params.get("server") ||
+  (["localhost", "127.0.0.1"].includes(location.hostname) ? "ws://localhost:8787" : "wss://quiz-walk.server-mm.workers.dev");
+
+const $ = (id) => document.getElementById(id);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/* ---------------- สถานะ ---------------- */
+const me = { id: null, name: "", look: { color: COLORS[0], acc: "party" }, x: START_X, f: 1, w: false, c: 0, fin: false,
+  phase: 0, emote: null, emoteT: 0, seed: Math.random() * 4 };
+const others = new Map();
+let finishers = [];
+let myRank = 0;
+let started = false, quizOpen = false, finishOpen = false, quizIdx = -1, quizLocked = false;
+let camX = 0, t = 0;
+const input = { left: false, right: false, kl: false, kr: false };
+const particles = [];
+
+/* ---------------- canvas ---------------- */
+const cv = $("game");
+const c = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, GY = 0;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  GY = Math.round(H - Math.max(130, H * 0.24));
+}
+addEventListener("resize", resize);
+resize();
+
+/* ---------------- วาดตัวละคร ---------------- */
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = clamp((n >> 16) + amt, 0, 255), g = clamp(((n >> 8) & 255) + amt, 0, 255), b = clamp((n & 255) + amt, 0, 255);
+  return `rgb(${r},${g},${b})`;
+}
+function ell(ctx, x, y, rx, ry, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fill(); }
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function drawAcc(ctx, acc, f) {
+  ctx.lineWidth = 2;
+  if (acc === "party") {
+    ctx.save(); ctx.translate(-f * 3, -54); ctx.rotate(-f * 0.15);
+    ctx.fillStyle = "#7e57c2"; ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(11, 0); ctx.lineTo(0, -26); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#ffd54f"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(7, -9); ctx.moveTo(-4, -14); ctx.lineTo(4, -16); ctx.stroke();
+    ctx.fillStyle = "#ff7043"; ell(ctx, 0, -27, 4.5, 4.5);
+    ctx.restore();
+  } else if (acc === "bow") {
+    ctx.save(); ctx.translate(13 * -f + f * 4, -53);
+    ctx.fillStyle = "#ff5c8a";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-12, -8); ctx.lineTo(-12, 8); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(12, -8); ctx.lineTo(12, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#e0436f"; ell(ctx, 0, 0, 4, 4);
+    ctx.restore();
+  } else if (acc === "crown") {
+    ctx.fillStyle = "#ffc93c"; ctx.strokeStyle = "#e0a000";
+    ctx.beginPath(); ctx.moveTo(-13, -52); ctx.lineTo(-14, -68); ctx.lineTo(-6, -60); ctx.lineTo(0, -71); ctx.lineTo(6, -60);
+    ctx.lineTo(14, -68); ctx.lineTo(13, -52); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e53970"; ell(ctx, 0, -57, 2.6, 2.6);
+  } else if (acc === "sprout") {
+    ctx.strokeStyle = "#4e9a3f"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -56); ctx.quadraticCurveTo(f * 2, -64, 0, -70); ctx.stroke();
+    ctx.fillStyle = "#7cc85a"; ell(ctx, -7, -72, 8, 4.5, 0.5); ell(ctx, 7, -72, 8, 4.5, -0.5);
+  } else if (acc === "horns") {
+    ctx.fillStyle = "#fff3d6"; ctx.strokeStyle = "#d9c49c";
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(s * 8, -54); ctx.quadraticCurveTo(s * 18, -62, s * 17, -72); ctx.lineTo(s * 16, -52); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
+// mood: "ok" | "happy" | "oops"
+function drawChar(ctx, x, y, look, f, phase, walking, tt, seed = 0, mood = "ok") {
+  const col = look.color;
+  const s = walking ? Math.sin(phase) : 0;
+  const bob = walking ? -Math.abs(Math.sin(phase)) * 5 : Math.sin(phase * 0.5) * 1.2;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = "rgba(70,45,20,.16)"; ell(ctx, 0, 1, 24, 6);
+  ctx.fillStyle = shade(col, -50);
+  ell(ctx, -10 + s * 7, -5, 9, 6); ell(ctx, 10 - s * 7, -5, 9, 6);
+  ctx.translate(0, bob);
+  // แขน
+  ctx.fillStyle = shade(col, -18);
+  ell(ctx, -24, -24 - s * 3, 6, 8, 0.4); ell(ctx, 24, -24 + s * 3, 6, 8, -0.4);
+  // ตัว
+  ctx.fillStyle = col; ctx.strokeStyle = shade(col, -60); ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.ellipse(0, -31, 25, 26, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ell(ctx, f * 3, -23, 15, 12);
+  // หน้า
+  const ex = f * 5;
+  const blink = ((tt + seed) % 4) < 0.12;
+  for (const dx of [-8, 8]) {
+    ctx.fillStyle = "#fff"; ell(ctx, ex + dx, -37, 6.5, blink ? 1.3 : 7.5);
+    if (!blink) {
+      ctx.fillStyle = "#3a2a20"; ell(ctx, ex + dx + f * 1.8, -36, 3.3, 4);
+      ctx.fillStyle = "#fff"; ell(ctx, ex + dx + f * 1.8 + 1.2, -37.6, 1.2, 1.2);
+    }
+  }
+  ctx.fillStyle = "rgba(255,110,140,.45)"; ell(ctx, ex - 16, -27, 4.5, 3); ell(ctx, ex + 16, -27, 4.5, 3);
+  ctx.strokeStyle = "#3a2a20"; ctx.lineWidth = 2; ctx.lineCap = "round";
+  if (mood === "happy") {
+    ctx.fillStyle = "#a33b3b"; ctx.beginPath(); ctx.arc(ex, -28, 5.5, 0, Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (mood === "oops") {
+    ctx.beginPath(); ctx.ellipse(ex, -26, 3, 3.6, 0, 0, Math.PI * 2); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(ex, -29.5, 4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  }
+  drawAcc(ctx, look.acc, f);
+  ctx.restore();
+}
+
+function drawTag(x, y, name, isMe, stars, total) {
+  c.font = `500 14px ${FONT}`;
+  const label = name + (stars ? "  " + "⭐".repeat(Math.min(stars, total)) : "");
+  const w = c.measureText(label).width + 18;
+  c.fillStyle = isMe ? "rgba(255,138,61,.95)" : "rgba(255,248,236,.92)";
+  rr(c, x - w / 2, y - 22, w, 24, 12); c.fill();
+  if (!isMe) { c.strokeStyle = "#ecdcc4"; c.lineWidth = 1.5; c.stroke(); }
+  c.fillStyle = isMe ? "#fff" : "#4a3626"; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(label, x, y - 9.5);
+}
+
+function drawEmote(x, y, e, life) {
+  const a = Math.min(1, life * 3);
+  const up = (1 - Math.min(1, life)) * -4;
+  c.globalAlpha = a;
+  c.fillStyle = "#fff"; ell(c, x, y + up, 20, 18);
+  c.beginPath(); c.moveTo(x - 6, y + 14 + up); c.lineTo(x, y + 24 + up); c.lineTo(x + 5, y + 14 + up); c.fill();
+  c.font = `22px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(EMOTES[e] || "", x, y + up + 1);
+  c.globalAlpha = 1;
+}
+
+/* ---------------- ฉาก ---------------- */
+const clouds = Array.from({ length: 8 }, (_, i) => ({ x: i * 420 + Math.random() * 200, y: 40 + Math.random() * 120, s: 0.7 + Math.random() * 0.6 }));
+const trees = [90, 480, 700, 1290, 1420, 1930, 2120, 2560, 2690];
+let seedN = 7; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
+const flowers = Array.from({ length: 60 }, () => ({ x: rnd() * WORLD_W, dy: 14 + rnd() * 40, col: pick(["#ff7aa2", "#ffd54f", "#fff", "#b39ddb"]) }));
+
+function drawSky() {
+  const g = c.createLinearGradient(0, 0, 0, GY);
+  g.addColorStop(0, "#a9e2ff"); g.addColorStop(1, "#fff1d6");
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.fillStyle = "rgba(255,221,120,.35)"; ell(c, W - 110, 90, 60, 60);
+  c.fillStyle = "#ffe07a"; ell(c, W - 110, 90, 40, 40);
+  c.fillStyle = "rgba(255,255,255,.9)";
+  const span = W + 500;
+  for (const cl of clouds) {
+    const sx = ((cl.x - camX * 0.15) % span + span) % span - 200;
+    ell(c, sx, cl.y, 46 * cl.s, 18 * cl.s); ell(c, sx - 26 * cl.s, cl.y + 4, 28 * cl.s, 14 * cl.s);
+    ell(c, sx + 22 * cl.s, cl.y - 8 * cl.s, 30 * cl.s, 20 * cl.s);
+  }
+}
+function drawHills(par, base, amp, col, k) {
+  c.fillStyle = col; c.beginPath(); c.moveTo(0, H);
+  for (let sx = 0; sx <= W + 10; sx += 10) {
+    const wx = sx + camX * par;
+    c.lineTo(sx, base - Math.sin(wx * k) * amp - Math.sin(wx * k * 2.7 + 1) * amp * 0.35);
+  }
+  c.lineTo(W, H); c.closePath(); c.fill();
+}
+function drawGround() {
+  c.fillStyle = "#8fd16a"; c.fillRect(0, GY - 6, W, H - GY + 6);
+  c.fillStyle = "#7cc35a"; c.fillRect(0, GY - 6, W, 6);
+  c.fillStyle = "#e9cf9c"; c.fillRect(0, GY + 6, W, 26);
+  c.fillStyle = "#dcbd85";
+  for (let wx = Math.floor(camX / 60) * 60; wx < camX + W + 60; wx += 60) ell(c, wx - camX + 20, GY + 19, 8, 2.5);
+  for (const fl of flowers) {
+    const sx = fl.x - camX; if (sx < -10 || sx > W + 10) continue;
+    c.fillStyle = fl.col; ell(c, sx, GY + 32 + fl.dy, 3.5, 3.5);
+    c.fillStyle = "#ffb300"; ell(c, sx, GY + 32 + fl.dy, 1.4, 1.4);
+  }
+}
+function drawTree(sx) {
+  c.fillStyle = "#9b7653"; rr(c, sx - 7, GY - 70, 14, 72, 5); c.fill();
+  c.fillStyle = "#5fb75a"; ell(c, sx, GY - 92, 40, 34); ell(c, sx - 26, GY - 72, 26, 22); ell(c, sx + 26, GY - 74, 26, 22);
+  c.fillStyle = "rgba(255,255,255,.18)"; ell(c, sx - 10, GY - 104, 16, 10);
+}
+function drawSign(sx) {
+  c.fillStyle = "#9b7653"; c.fillRect(sx - 4, GY - 60, 8, 62);
+  c.fillStyle = "#f6d9a8"; c.strokeStyle = "#9b7653"; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(sx - 40, GY - 76); c.lineTo(sx + 28, GY - 76); c.lineTo(sx + 44, GY - 62); c.lineTo(sx + 28, GY - 48);
+  c.lineTo(sx - 40, GY - 48); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = "#6b4a2f"; c.font = `500 15px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("เริ่ม →", sx, GY - 61);
+}
+
+function drawBooth(b, i, sx, done) {
+  const L = sx - 72, R = sx + 72, top = GY - 175;
+  // เสา
+  c.fillStyle = "#a47a55"; c.strokeStyle = "#7d5a3c"; c.lineWidth = 2;
+  rr(c, L - 9, top, 18, 177, 6); c.fill(); c.stroke();
+  rr(c, R - 9, top, 18, 177, 6); c.fill(); c.stroke();
+  // โค้ง
+  c.strokeStyle = "#8a6544"; c.lineWidth = 16; c.lineCap = "round";
+  c.beginPath(); c.moveTo(L - 6, top + 8); c.quadraticCurveTo(sx, top - 46, R + 6, top + 8); c.stroke();
+  // พวงดอกไม้บนโค้ง
+  const fc = done ? ["#7cd67a", "#fff59d", "#a5d6a7"] : ["#ff8fb1", "#ffd54f", "#b39ddb", "#80deea"];
+  for (let k = 0; k <= 10; k++) {
+    const u = k / 10, px = (1 - u) * (1 - u) * (L - 6) + 2 * (1 - u) * u * sx + u * u * (R + 6);
+    const py = (1 - u) * (1 - u) * (top + 8) + 2 * (1 - u) * u * (top - 46) + u * u * (top + 8);
+    c.fillStyle = fc[k % fc.length]; ell(c, px, py, 6, 6);
+  }
+  // ธงราว
+  for (let k = 0; k < 6; k++) {
+    const px = L + 16 + k * 22;
+    c.fillStyle = ["#ff8a65", "#ffd54f", "#66bb6a", "#42a5f5", "#ab47bc", "#ec407a"][k];
+    c.beginPath(); c.moveTo(px - 8, top + 24); c.lineTo(px + 8, top + 24); c.lineTo(px, top + 38); c.closePath(); c.fill();
+  }
+  c.strokeStyle = "rgba(90,60,40,.5)"; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(L + 6, top + 22); c.quadraticCurveTo(sx, top + 30, R - 6, top + 22); c.stroke();
+  // ป้าย
+  c.fillStyle = done ? "#d7f2d0" : "#fff3c4"; c.strokeStyle = done ? "#6bb85f" : "#d9a441"; c.lineWidth = 3;
+  rr(c, sx - 60, top - 62, 120, 40, 12); c.fill(); c.stroke();
+  c.fillStyle = done ? "#2e7d32" : "#7a5320"; c.font = `600 17px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText(done ? `ซุ้มที่ ${i + 1} ✓` : `ซุ้มที่ ${i + 1}`, sx, top - 42);
+  // เชือกกั้น + ป้าย ?
+  if (!done) {
+    c.strokeStyle = "#c0392b"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(L + 8, GY - 58); c.quadraticCurveTo(sx, GY - 36, R - 8, GY - 58); c.stroke();
+    const sw = Math.sin(t * 2.2) * 0.12;
+    c.save(); c.translate(sx, GY - 47); c.rotate(sw);
+    c.fillStyle = "#fff"; c.strokeStyle = "#c0392b"; c.lineWidth = 2.5; rr(c, -16, 0, 32, 32, 8); c.fill(); c.stroke();
+    c.fillStyle = "#c0392b"; c.font = `600 22px ${FONT}`; c.fillText("?", 0, 17);
+    c.restore();
+  }
+}
+function drawFinish(sx) {
+  const L = sx - 80, R = sx + 80, top = GY - 190;
+  c.fillStyle = "#eee"; c.strokeStyle = "#999"; c.lineWidth = 2;
+  rr(c, L - 8, top, 16, 192, 5); c.fill(); c.stroke(); rr(c, R - 8, top, 16, 192, 5); c.fill(); c.stroke();
+  const bw = R - L + 30, sq = 12;
+  for (let row = 0; row < 3; row++) for (let col = 0; col * sq < bw; col++) {
+    c.fillStyle = (row + col) % 2 ? "#333" : "#fff"; c.fillRect(L - 15 + col * sq, top - 10 + row * sq, sq, sq);
+  }
+  c.fillStyle = "#ff8a3d"; rr(c, sx - 62, top - 52, 124, 36, 12); c.fill();
+  c.fillStyle = "#fff"; c.font = `600 18px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("🏁 เส้นชัย", sx, top - 33);
+}
+
+function drawMiniMap() {
+  const w = Math.min(380, W - 32), x0 = (W - w) / 2, y0 = H < 560 ? 54 : 60;
+  if (W < 520) return; // จอแคบเกินไป ไม่แสดง
+  c.fillStyle = "rgba(255,248,236,.85)"; rr(c, x0 - 10, y0 - 12, w + 20, 24, 12); c.fill();
+  c.strokeStyle = "#e3cfae"; c.lineWidth = 4; c.lineCap = "round";
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + w, y0); c.stroke();
+  const px = (wx) => x0 + (wx / WORLD_W) * w;
+  c.font = `11px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  BOOTHS.forEach((b, i) => { c.fillStyle = i < me.c ? "#66bb6a" : "#d9a441"; ell(c, px(b.x), y0, 5, 5); });
+  c.fillText("🏁", px(FINISH_X), y0 - 1);
+  for (const o of others.values()) { c.fillStyle = o.look.color; ell(c, px(o.rx), y0, 4, 4); }
+  c.fillStyle = me.look.color; c.strokeStyle = "#4a3626"; c.lineWidth = 2;
+  c.beginPath(); c.arc(px(me.x), y0, 5.5, 0, Math.PI * 2); c.fill(); c.stroke();
+}
+
+/* ---------------- อนุภาค (คอนเฟตติ) ---------------- */
+function burst(wx, wy, n = 40) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 260;
+    particles.push({ x: wx, y: wy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 180, life: 1.4 + Math.random() * 0.6,
+      col: pick(["#ff8a65", "#ffd54f", "#66bb6a", "#42a5f5", "#ab47bc", "#ec407a"]), r: Math.random() * 6, s: 4 + Math.random() * 4 });
+  }
+}
+
+/* ---------------- อัปเดตและวาด ---------------- */
+let lastSend = 0, sent = { x: -1, f: 0, w: null };
+function update(dt) {
+  t += dt;
+  const blocked = !started || quizOpen || finishOpen;
+  const dir = blocked ? 0 : (input.left || input.kl ? -1 : 0) + (input.right || input.kr ? 1 : 0);
+  me.w = dir !== 0;
+  if (dir) me.f = dir;
+  let nx = me.x + dir * SPEED * dt;
+  const gate = BOOTHS[me.c];
+  if (gate && nx >= gate.x - GATE_GAP) {
+    nx = gate.x - GATE_GAP;
+    if (dir > 0 && !quizOpen) openQuiz(me.c);
+  }
+  me.x = clamp(nx, 40, WORLD_W - 40);
+  if (!me.fin && me.x >= FINISH_X) reachFinish();
+  me.phase += dt * (me.w ? 11 : 3);
+  if (me.emoteT > 0) me.emoteT -= dt;
+
+  for (const o of others.values()) {
+    o.rx += (o.tx - o.rx) * Math.min(1, dt * 10);
+    const walking = o.w || Math.abs(o.tx - o.rx) > 2;
+    o.phase += dt * (walking ? 11 : 3);
+    o.walking = walking;
+    if (o.emoteT > 0) o.emoteT -= dt;
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vy += 520 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 6; p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  const target = clamp(me.x - W * 0.42, 0, Math.max(0, WORLD_W - W));
+  camX += (target - camX) * Math.min(1, dt * 6);
+
+  // ส่งตำแหน่ง ~10 ครั้ง/วินาที เฉพาะตอนที่เปลี่ยน
+  const rx = Math.round(me.x);
+  if (t - lastSend > 0.1 && (rx !== sent.x || me.f !== sent.f || me.w !== sent.w)) {
+    if (send({ t: "m", x: rx, f: me.f, w: me.w })) { sent = { x: rx, f: me.f, w: me.w }; lastSend = t; }
+  }
+}
+
+function render() {
+  drawSky();
+  drawHills(0.25, GY - 70, 40, "#bfe5a8", 0.003);
+  drawHills(0.5, GY - 20, 26, "#a6db8a", 0.005);
+  drawGround();
+  const vis = (wx, pad = 200) => wx - camX > -pad && wx - camX < W + pad;
+  for (const tx of trees) if (vis(tx)) drawTree(tx - camX);
+  if (vis(START_X - 110)) drawSign(START_X - 110 - camX);
+  BOOTHS.forEach((b, i) => { if (vis(b.x)) drawBooth(b, i, b.x - camX, i < me.c); });
+  if (vis(FINISH_X)) drawFinish(FINISH_X - camX);
+
+  const total = BOOTHS.length;
+  for (const o of others.values()) {
+    const sx = o.rx - camX; if (sx < -60 || sx > W + 60) continue;
+    drawChar(c, sx, GY + 20, o.look, o.f, o.phase, o.walking, t, o.seed);
+    drawTag(sx, GY - 52, o.name, false, o.c, total);
+    if (o.emoteT > 0) drawEmote(sx, GY - 102, o.emote, o.emoteT);
+  }
+  if (started) {
+    const sx = me.x - camX;
+    drawChar(c, sx, GY + 20, me.look, me.f, me.phase, me.w, t, me.seed);
+    drawTag(sx, GY - 52, me.name, true, me.c, total);
+    if (me.emoteT > 0) drawEmote(sx, GY - 102, me.emote, me.emoteT);
+  }
+  for (const p of particles) {
+    c.save(); c.globalAlpha = Math.min(1, p.life); c.translate(p.x - camX, p.y); c.rotate(p.r);
+    c.fillStyle = p.col; c.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); c.restore();
+  }
+  if (started) drawMiniMap();
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  update(dt); render(); drawPreview(); drawHost();
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- หน้าเริ่ม ---------------- */
+const pv = $("preview"), pctx = pv.getContext("2d");
+function drawPreview() {
+  if (started) return;
+  pctx.clearRect(0, 0, pv.width, pv.height);
+  pctx.save(); pctx.translate(90, 128); pctx.scale(1.6, 1.6);
+  drawChar(pctx, 0, 0, me.look, 1, t * 3, false, t, me.seed, "happy");
+  pctx.restore();
+}
+function loadProfile() {
+  try {
+    const p = JSON.parse(localStorage.getItem("qw-profile") || "null");
+    if (p) { me.name = String(p.name || "").slice(0, 16); if (COLORS.includes(p.color)) me.look.color = p.color; if (ACCS.some((a) => a[0] === p.acc)) me.look.acc = p.acc; return; }
+  } catch {}
+  me.look.color = pick(COLORS);
+}
+function saveProfile() {
+  try { localStorage.setItem("qw-profile", JSON.stringify({ name: me.name, color: me.look.color, acc: me.look.acc })); } catch {}
+}
+function buildPickers() {
+  const cr = $("colorRow"), ar = $("accRow");
+  cr.innerHTML = ""; ar.innerHTML = "";
+  for (const col of COLORS) {
+    const b = document.createElement("button");
+    b.className = "swatch" + (col === me.look.color ? " sel" : ""); b.style.background = col; b.setAttribute("aria-label", "สี " + col);
+    b.onclick = () => { me.look.color = col; buildPickers(); };
+    cr.appendChild(b);
+  }
+  for (const [k, label] of ACCS) {
+    const b = document.createElement("button");
+    b.className = "chip" + (k === me.look.acc ? " sel" : ""); b.textContent = label;
+    b.onclick = () => { me.look.acc = k; buildPickers(); };
+    ar.appendChild(b);
+  }
+}
+function startGame() {
+  const nm = $("nameInput").value.replace(/[<>]/g, "").trim().slice(0, 16);
+  me.name = nm || "นักเดิน" + Math.floor(10 + Math.random() * 90);
+  saveProfile();
+  $("start").classList.add("hidden");
+  $("hud").classList.remove("hidden"); $("controls").classList.remove("hidden");
+  started = true;
+  camX = clamp(me.x - W * 0.42, 0, Math.max(0, WORLD_W - W));
+  updateHud();
+  connect();
+  toast("เดินไปทางขวาเพื่อหาซุ้มแรกกันเลย →");
+}
+
+/* ---------------- คำถาม ---------------- */
+const hv = $("host"), hctx = hv.getContext("2d");
+let hostMood = "ok";
+const HOST_LOOK = { color: "#ffb74d", acc: "party" };
+function drawHost() {
+  if (!quizOpen) return;
+  hctx.clearRect(0, 0, hv.width, hv.height);
+  hctx.save(); hctx.translate(55, 92); hctx.scale(1.15, 1.15);
+  drawChar(hctx, 0, 0, HOST_LOOK, 1, hostMood === "happy" ? t * 14 : t * 3, hostMood === "happy", t, 1, hostMood);
+  hctx.restore();
+}
+function openQuiz(i) {
+  const b = BOOTHS[i];
+  quizIdx = i; quizOpen = true; quizLocked = false; hostMood = "ok";
+  input.left = input.right = input.kl = input.kr = false;
+  $("qNum").textContent = i + 1;
+  $("qText").textContent = b.q;
+  $("qBubble").textContent = pick(ASK);
+  $("qMsg").textContent = ""; $("qMsg").className = "msg";
+  const box = $("qChoices"); box.innerHTML = "";
+  b.choices.forEach((ch) => {
+    const bt = document.createElement("button");
+    bt.className = "choice"; bt.textContent = ch;
+    bt.onclick = () => answer(ch, bt);
+    box.appendChild(bt);
+  });
+  $("quiz").classList.remove("hidden");
+}
+function closeQuiz() { quizOpen = false; $("quiz").classList.add("hidden"); }
+function answer(ch, bt) {
+  if (quizLocked || bt.disabled) return;
+  const b = BOOTHS[quizIdx];
+  if (String(ch) === String(b.answer)) {
+    quizLocked = true;
+    bt.classList.add("right");
+    $("qMsg").textContent = pick(PRAISE); $("qMsg").className = "msg good";
+    $("qBubble").textContent = "เย้! ไปต่อได้เลย";
+    hostMood = "happy";
+    burst(b.x, GY - 130);
+    setTimeout(() => {
+      me.c = quizIdx + 1;
+      send({ t: "p", c: me.c });
+      closeQuiz(); updateHud();
+      if (me.c < BOOTHS.length) toast(`ผ่านซุ้มที่ ${me.c} แล้ว! เดินต่อไปอีกนิด →`);
+      else toast("ผ่านครบทุกซุ้มแล้ว! ไปเส้นชัยกัน 🏁");
+    }, 1000);
+  } else {
+    bt.classList.add("wrong"); bt.disabled = true;
+    $("qMsg").textContent = pick(SOFT); $("qMsg").className = "msg soft";
+    $("qBubble").textContent = "อุ๊ย~ ไม่เป็นไรนะ";
+    hostMood = "oops";
+    setTimeout(() => { if (!quizLocked) hostMood = "ok"; }, 900);
+  }
+}
+$("qLater").onclick = () => { closeQuiz(); me.x -= 70; me.f = -1; };
+
+/* ---------------- เส้นชัย ---------------- */
+function reachFinish() {
+  me.fin = true; myRank = 0;
+  burst(FINISH_X, GY - 160, 70);
+  input.left = input.right = input.kl = input.kr = false;
+  if (!send({ t: "fin" })) $("rankText").textContent = "เก่งมาก! (ตอนนี้ออฟไลน์อยู่ เลยนับลำดับไม่ได้)";
+  else $("rankText").textContent = "กำลังนับลำดับ…";
+  renderFinList();
+  setTimeout(() => { finishOpen = true; $("finish").classList.remove("hidden"); }, 600);
+}
+function renderFinList() {
+  const ol = $("finList"); ol.innerHTML = "";
+  finishers.slice(0, 20).forEach((f, i) => {
+    const li = document.createElement("li");
+    li.textContent = f.name;
+    if (myRank && i + 1 === myRank) li.className = "me";
+    ol.appendChild(li);
+  });
+}
+$("keepBtn").onclick = () => { finishOpen = false; $("finish").classList.add("hidden"); };
+$("againBtn").onclick = () => {
+  finishOpen = false; $("finish").classList.add("hidden");
+  me.x = START_X; me.f = 1; me.c = 0; me.fin = false; myRank = 0;
+  camX = 0; send({ t: "reset" }); updateHud();
+  toast("เริ่มใหม่อีกรอบ สู้ ๆ!");
+};
+
+/* ---------------- HUD / toast ---------------- */
+function updateHud() {
+  $("stars").textContent = `⭐ ${me.c}/${BOOTHS.length}` + (ROOM !== "main" ? `  · ห้อง ${ROOM}` : "");
+  const n = $("net"), txt = $("netText");
+  n.className = "pill " + netState;
+  txt.textContent = netState === "online" ? `ออนไลน์ ${others.size + 1} คน` : netState === "offline" ? "ออฟไลน์ (กำลังต่อใหม่)" : "กำลังเชื่อมต่อ…";
+}
+function toast(msg) {
+  const el = document.createElement("div");
+  el.className = "toast"; el.textContent = msg;
+  const box = $("toasts"); box.appendChild(el);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => el.classList.add("out"), 2600);
+  setTimeout(() => el.remove(), 3100);
+}
+$("shareBtn").onclick = async () => {
+  const url = location.origin + location.pathname + (ROOM !== "main" ? "?room=" + ROOM : "");
+  try {
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ title: "เดินตอบคำถาม", text: "มาเล่นด้วยกัน!", url }); return; }
+    await navigator.clipboard.writeText(url); toast("คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย!");
+  } catch { prompt("คัดลอกลิงก์นี้ส่งให้เพื่อน", url); }
+};
+
+/* ---------------- เครือข่าย ---------------- */
+let ws = null, netState = "connecting", retry = 0, pingTimer = null;
+function send(o) {
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; }
+  return false;
+}
+function addOther(p) {
+  others.set(p.id, { id: p.id, name: p.name, look: p.look, tx: p.x, rx: p.x, f: p.f || 1, w: !!p.w, c: p.c || 0,
+    phase: Math.random() * 6, walking: false, emote: null, emoteT: 0, seed: Math.random() * 4 });
+}
+function connect() {
+  netState = "connecting"; updateHud();
+  try { ws = new WebSocket(`${SERVER}/ws?room=${encodeURIComponent(ROOM)}`); } catch { return reconnect(); }
+  const sock = ws;
+  sock.onopen = () => {
+    retry = 0;
+    send({ t: "hello", name: me.name, look: me.look, x: Math.round(me.x), f: me.f, c: me.c, fin: me.fin });
+    sent = { x: Math.round(me.x), f: me.f, w: false };
+    clearInterval(pingTimer);
+    pingTimer = setInterval(() => { if (sock.readyState === 1) sock.send("ping"); }, 25000);
+  };
+  sock.onmessage = (e) => {
+    if (e.data === "pong") return;
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    onMsg(m);
+  };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    clearInterval(pingTimer);
+    others.clear(); netState = "offline"; updateHud();
+    reconnect();
+  };
+}
+function reconnect() {
+  retry++;
+  setTimeout(connect, Math.min(10000, 800 * 2 ** Math.min(retry, 4)));
+}
+function onMsg(m) {
+  switch (m.t) {
+    case "welcome":
+      me.id = m.id; others.clear();
+      for (const p of m.players) addOther(p);
+      finishers = m.fin || [];
+      netState = "online"; updateHud();
+      break;
+    case "join":
+      addOther(m.p); updateHud(); toast(`${m.p.name} เข้ามาเล่นแล้ว 👋`);
+      break;
+    case "leave": {
+      const o = others.get(m.id);
+      if (o) { others.delete(m.id); updateHud(); toast(`${o.name} ออกไปแล้ว`); }
+      break;
+    }
+    case "m": {
+      const o = others.get(m.id);
+      if (o) { o.tx = m.x; o.f = m.f; o.w = m.w; }
+      break;
+    }
+    case "p": {
+      const o = others.get(m.id);
+      if (o) { if (m.c > o.c) toast(`${o.name} ผ่านซุ้มที่ ${m.c} แล้ว ⭐`); o.c = m.c; }
+      break;
+    }
+    case "e": {
+      const o = others.get(m.id);
+      if (o) { o.emote = m.e; o.emoteT = 2.2; }
+      break;
+    }
+    case "fin":
+      finishers.push({ name: m.name, look: m.look });
+      if (m.id === me.id) {
+        myRank = m.rank;
+        $("rankText").textContent = m.rank === 1 ? "คุณมาถึงเป็นคนแรกเลย! 🥇" : `คุณมาถึงเป็นคนที่ ${m.rank} 🎊`;
+        renderFinList();
+      } else {
+        toast(`🎉 ${m.name} ถึงเส้นชัยเป็นคนที่ ${m.rank}!`);
+        if (finishOpen) renderFinList();
+      }
+      break;
+    case "full":
+      toast("ห้องนี้เต็มแล้ว ลองห้องอื่นด้วย ?room=ชื่อห้อง");
+      break;
+  }
+}
+
+/* ---------------- ปุ่มควบคุม ---------------- */
+function emote(e) {
+  if (!started) return;
+  me.emote = e; me.emoteT = 2.2;
+  send({ t: "e", e });
+}
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") { if (e.key === "Enter") startGame(); return; }
+  if (quizOpen) {
+    const n = parseInt(e.key, 10);
+    const btns = $("qChoices").children;
+    if (n >= 1 && n <= btns.length) btns[n - 1].click();
+    if (e.key === "Escape") $("qLater").click();
+    return;
+  }
+  if (finishOpen) { if (e.key === "Escape" || e.key === "Enter") $("keepBtn").click(); return; }
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { input.kl = true; e.preventDefault(); }
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { input.kr = true; e.preventDefault(); }
+  if (e.key === "1") emote("wave");
+  if (e.key === "2") emote("heart");
+  if (e.key === "3") emote("haha");
+});
+addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") input.kl = false;
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") input.kr = false;
+});
+addEventListener("blur", () => { input.left = input.right = input.kl = input.kr = false; });
+function holdButton(el, key) {
+  const on = (e) => { e.preventDefault(); input[key] = true; el.classList.add("on"); try { el.setPointerCapture(e.pointerId); } catch {} };
+  const off = () => { input[key] = false; el.classList.remove("on"); };
+  el.addEventListener("pointerdown", on);
+  el.addEventListener("pointerup", off);
+  el.addEventListener("pointercancel", off);
+  el.addEventListener("lostpointercapture", off);
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+holdButton($("btnLeft"), "left");
+holdButton($("btnRight"), "right");
+document.querySelectorAll(".emote").forEach((b) => (b.onclick = () => emote(b.dataset.e)));
+$("startBtn").onclick = startGame;
+
+/* ---------------- เริ่ม ---------------- */
+loadProfile();
+$("nameInput").value = me.name;
+buildPickers();
+updateHud();
+requestAnimationFrame(frame);
+})();

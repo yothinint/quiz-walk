@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>เดินตอบคำถาม</title>
+<meta name="description" content="เกม 2D เดินซ้าย-ขวา เล่นพร้อมเพื่อนได้หลายคน เจอซุ้มแล้วตอบคำถาม">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="pill" id="stars">⭐ 0/2</div>
+  <div class="hud-right">
+    <div class="pill" id="net"><span class="dot"></span><span id="netText">กำลังเชื่อมต่อ…</span></div>
+    <button class="pill btn" id="shareBtn">🔗 ชวนเพื่อน</button>
+  </div>
+</div>
+
+<div id="controls" class="hidden">
+  <button class="pad" id="btnLeft" aria-label="เดินซ้าย">◀</button>
+  <div class="emotes">
+    <button class="emote" data-e="wave" title="โบกมือ (1)">👋</button>
+    <button class="emote" data-e="heart" title="หัวใจ (2)">❤️</button>
+    <button class="emote" data-e="haha" title="ขำ (3)">😂</button>
+  </div>
+  <button class="pad" id="btnRight" aria-label="เดินขวา">▶</button>
+</div>
+
+<div id="toasts"></div>
+
+<!-- หน้าเริ่ม: สร้างตัวละคร -->
+<div id="start" class="overlay">
+  <div class="card start-card">
+    <h1>เดินตอบคำถาม</h1>
+    <p class="sub">เดินไปทางขวา เจอซุ้มแล้วตอบคำถาม · เล่นพร้อมเพื่อนได้เลย</p>
+    <canvas id="preview" width="180" height="150"></canvas>
+    <label class="field">
+      <span>ชื่อของคุณ</span>
+      <input id="nameInput" maxlength="16" autocomplete="off" placeholder="ตั้งชื่อเล่น">
+    </label>
+    <div class="field"><span>สีตัว</span><div class="row" id="colorRow"></div></div>
+    <div class="field"><span>ของแต่งหัว</span><div class="row" id="accRow"></div></div>
+    <button class="big" id="startBtn">เริ่มเดิน!</button>
+    <p class="hint">คอม: ปุ่ม ← → หรือ A D · มือถือ: กดปุ่ม ◀ ▶ ด้านล่าง</p>
+  </div>
+</div>
+
+<!-- คำถามที่ซุ้ม -->
+<div id="quiz" class="overlay hidden">
+  <div class="card quiz-card">
+    <div class="badge">ซุ้มที่ <span id="qNum">1</span></div>
+    <div class="host-row">
+      <canvas id="host" width="110" height="100"></canvas>
+      <div class="bubble" id="qBubble">มาลองตอบกันหน่อย!</div>
+    </div>
+    <h2 id="qText">1 + 1 = ?</h2>
+    <div class="choices" id="qChoices"></div>
+    <p class="msg" id="qMsg"></p>
+    <button class="ghost" id="qLater">ไว้ก่อน ↩</button>
+  </div>
+</div>
+
+<!-- เส้นชัย -->
+<div id="finish" class="overlay hidden">
+  <div class="card finish-card">
+    <h2>ถึงเส้นชัยแล้ว! 🎉</h2>
+    <p id="rankText">กำลังนับลำดับ…</p>
+    <ol id="finList"></ol>
+    <div class="btns">
+      <button class="ghost" id="keepBtn">เดินเล่นต่อ</button>
+      <button class="big" id="againBtn">เล่นอีกรอบ</button>
+    </div>
+  </div>
+</div>
+
+<script src="game.js?v=2"></script>
+</body>
+</html>
