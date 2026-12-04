@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ผลโหวต · เดินตอบคำถาม</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --cream: #fff8ec; --ink: #4a3626; --soft: #8a7360; --line: #ecdcc4; --accent: #ff8a3d; --bar: #ffcf96; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: "Mitr", system-ui, sans-serif; color: var(--ink);
+    background: linear-gradient(#a9e2ff, #fff1d6 60%, #c9eab0); padding: 24px 16px 40px; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 28px; color: #e8701f; }
+  .sub { margin: 0 0 18px; color: var(--soft); font-size: 15px; }
+  .sub a { color: #e8701f; }
+  .card { background: var(--cream); border: 3px solid var(--line); border-radius: 22px; padding: 18px; margin-bottom: 16px;
+    box-shadow: 0 6px 0 rgba(120, 90, 60, .12); }
+  .badge { display: inline-block; background: #ffe2b8; color: #e8701f; border-radius: 999px; padding: 2px 12px; font-size: 13px; }
+  h2 { margin: 6px 0 4px; font-size: 21px; }
+  .total { color: var(--soft); font-size: 14px; margin-bottom: 10px; }
+  .row { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; margin-top: 6px;
+    border-radius: 12px; border: 2px solid var(--line); background: #fff; overflow: hidden; }
+  .row .fill { position: absolute; inset: 0 auto 0 0; background: var(--bar); transition: width .6s ease-out; }
+  .row.top .fill { background: #ffb766; }
+  .row span { position: relative; }
+  .row .n { color: var(--soft); white-space: nowrap; }
+  .row .n b { color: var(--ink); }
+  .empty { color: var(--soft); font-size: 14px; }
+  .foot { color: var(--soft); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ผลโหวตจากผู้เล่น</h1>
+  <p class="sub">ห้อง <b id="room">main</b> · อัปเดตเองทุก 5 วินาที · <a href="./" id="playLink">ไปเล่นเกม →</a></p>
+  <div id="list"></div>
+  <p class="foot" id="status">กำลังโหลด…</p>
+</main>
+<script src="questions.js?v=4"></script>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const room = (params.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
+  const http = window.QW_SERVER.replace(/^ws/, "http");
+  document.getElementById("room").textContent = room;
+  if (room !== "main") document.getElementById("playLink").href = "./?room=" + room;
+  const polls = window.QW_BOOTHS.map((b, i) => ({ b, i })).filter(({ b }) => b.answer === undefined);
+  const list = document.getElementById("list");
+
+  function toPct(c) {
+    const N = c.reduce((a, v) => a + v, 0);
+    if (!N) return c.map(() => 0);
+    const raw = c.map((v) => (v * 100) / N), p = raw.map(Math.floor);
+    let left = 100 - p.reduce((a, v) => a + v, 0);
+    raw.map((v, i) => [v - p[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { p[i]++; left--; } });
+    return p;
+  }
+  const cards = polls.map(({ b, i }) => {
+    const card = document.createElement("section");
+    card.className = "card";
+    card.innerHTML = `<span class="badge">ซุ้มที่ ${i + 1}</span><h2></h2><div class="total"></div>`;
+    card.querySelector("h2").textContent = b.q;
+    const rows = b.choices.map((ch, k) => {
+      const r = document.createElement("div");
+      r.className = "row";
+      r.innerHTML = `<div class="fill" style="width:0"></div><span class="t"></span><span class="n"></span>`;
+      r.querySelector(".t").textContent = `${k + 1}. ${ch}`;
+      card.appendChild(r);
+      return r;
+    });
+    list.appendChild(card);
+    return { b, card, rows };
+  });
+
+  async function load() {
+    const st = document.getElementById("status");
+    try {
+      const res = await fetch(`${http}/votes?room=${encodeURIComponent(room)}`, { cache: "no-store" });
+      const data = await res.json();
+      for (const { b, card, rows } of cards) {
+        const c = data[window.QW_boothKey(b)] || b.choices.map(() => 0);
+        const N = c.reduce((a, v) => a + v, 0), p = toPct(c), max = Math.max(...c);
+        card.querySelector(".total").textContent = N ? `ตอบแล้ว ${N} คน` : "ยังไม่มีใครตอบซุ้มนี้";
+        rows.forEach((r, k) => {
+          r.querySelector(".fill").style.width = p[k] + "%";
+          r.querySelector(".n").innerHTML = `<b>${p[k]}%</b> · ${c[k]} คน`;
+          r.classList.toggle("top", N > 0 && c[k] === max);
+        });
+      }
+      st.textContent = "อัปเดตล่าสุด " + new Date().toLocaleTimeString("th-TH");
+    } catch {
+      st.textContent = "ต่อเซิร์ฟเวอร์ไม่ได้ จะลองใหม่อัตโนมัติ";
+    }
+  }
+  if (!cards.length) list.innerHTML = '<p class="empty">ตอนนี้ไม่มีคำถามแบบโหวตความเห็น</p>';
+  load();
+  setInterval(load, 5000);
+})();
+</script>
+</body>
+</html>

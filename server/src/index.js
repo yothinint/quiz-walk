@@ -19,6 +19,12 @@ export default {
       const stub = env.ROOM.get(env.ROOM.idFromName("room:" + room));
       return stub.fetch(req);
     }
+    if (url.pathname === "/votes") {
+      const room =
+        (url.searchParams.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
+      const stub = env.ROOM.get(env.ROOM.idFromName("room:" + room));
+      return stub.fetch(req);
+    }
     return new Response("quiz-walk server ok", { headers: { "content-type": "text/plain; charset=utf-8" } });
   },
 };
@@ -49,7 +55,16 @@ export class Room extends DurableObject {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  async fetch() {
+  async fetch(req) {
+    // ผลโหวตทั้งหมดของห้องนี้ (สำหรับหน้า results.html)
+    if (new URL(req.url).pathname === "/votes") {
+      const all = await this.ctx.storage.list({ prefix: "v:" });
+      const out = {};
+      for (const [k, v] of all) out[k.slice(2)] = v.c;
+      return new Response(JSON.stringify(out), {
+        headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" },
+      });
+    }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
@@ -89,6 +104,8 @@ export class Room extends DurableObject {
       a.w = false;
       a.c = num(m.c, 0, 50);
       a.fin = !!m.fin;
+      // รหัสผู้เล่นถาวร (เก็บใน localStorage) ใช้กันโหวตซ้ำ
+      if (typeof m.pid === "string" && /^[a-z0-9]{6,24}$/.test(m.pid)) a.pid = m.pid;
       const first = !a.joined;
       a.joined = true;
       ws.serializeAttachment(a);
@@ -120,6 +137,25 @@ export class Room extends DurableObject {
       case "e":
         if (EMOTES.includes(m.e)) this.broadcast(ws, { t: "e", id: a.id, e: m.e });
         break;
+      case "vote": {
+        // นับโหวตคำถามความเห็น: k = รหัสคำถาม (เปลี่ยนเองเมื่อแก้ข้อความ), n = จำนวนตัวเลือก, c = ข้อที่เลือก
+        const key = String(m.k || "");
+        const n = num(m.n, 2, 8, 0);
+        const ch = num(m.c, -1, 7, -1);
+        if (!/^[a-z0-9-]{1,32}$/.test(key) || !n || ch < 0 || ch >= n) return;
+        const sk = "v:" + key;
+        let v = await this.ctx.storage.get(sk);
+        if (!v || !Array.isArray(v.c) || v.c.length !== n) v = { c: Array(n).fill(0), by: {} };
+        const prev = a.pid ? v.by[a.pid] : undefined;
+        if (prev !== ch) {
+          if (prev !== undefined) v.c[prev] = Math.max(0, v.c[prev] - 1); // เปลี่ยนใจ → ย้ายโหวต
+          v.c[ch]++;
+          if (a.pid && (prev !== undefined || Object.keys(v.by).length < 5000)) v.by[a.pid] = ch;
+          await this.ctx.storage.put(sk, v);
+        }
+        ws.send(JSON.stringify({ t: "votes", k: key, c: v.c }));
+        break;
+      }
       case "reset":
         a.c = 0;
         a.fin = false;

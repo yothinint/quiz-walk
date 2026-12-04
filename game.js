@@ -2,16 +2,8 @@
 "use strict";
 
 /* ===================== ปรับแต่งเกมตรงนี้ =====================
-   เพิ่มซุ้มได้ด้วยการเพิ่มบรรทัดใน BOOTHS (เรียง x จากน้อยไปมาก)
-   แล้วเลื่อน FINISH_X / WORLD_W ให้อยู่ถัดจากซุ้มสุดท้าย
-   - ไม่ใส่ answer = คำถามความเห็น เลือกข้อไหนก็ผ่าน แล้วโชว์ว่าคนเลือกแต่ละข้อกี่ %
-   - ใส่ answer: "..." = คำถามมีข้อถูก ต้องตอบถูกถึงผ่าน                         */
-const BOOTHS = [
-  { x: 1000, q: "โอ้กระจู๋เพิ่มเมนูอะไรดี",
-    choices: ["ซอฟต์คุกกี้ผัก", "เฟรนฟรายต้ม", "แตงกวาน้ำมันงา", "พิซซ่าหน้าผักรวม"] },
-  { x: 1650, q: "โอ้กระจู๋ควรทำ Marketing อย่างไร",
-    choices: ["ขยายสาขา", "ลดปริมาณอาหาร", "จัดโปรโมชั่น", "ยิง AD"] },
-];
+   คำถามที่ซุ้มอยู่ในไฟล์ questions.js                            */
+const BOOTHS = window.QW_BOOTHS;
 const START_X = 240;   // จุดเกิด
 const FINISH_X = 2350; // เส้นชัย
 const WORLD_W = 2750;  // ความยาวโลก
@@ -29,8 +21,17 @@ const FONT = '"Mitr", system-ui, sans-serif';
 
 const params = new URLSearchParams(location.search);
 const ROOM = (params.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
-const SERVER = params.get("server") ||
-  (["localhost", "127.0.0.1"].includes(location.hostname) ? "ws://localhost:8787" : "wss://quiz-walk.server-mm.workers.dev");
+const SERVER = window.QW_SERVER;
+// รหัสผู้เล่นถาวรของเครื่องนี้ ใช้กันโหวตซ้ำ (เล่นซ้ำแล้วเลือกใหม่ = เปลี่ยนโหวต ไม่นับเพิ่ม)
+const PID = (() => {
+  let p = "";
+  try { p = localStorage.getItem("qw-pid") || ""; } catch {}
+  if (!/^[a-z0-9]{6,24}$/.test(p)) {
+    p = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
+    try { localStorage.setItem("qw-pid", p); } catch {}
+  }
+  return p;
+})();
 
 const $ = (id) => document.getElementById(id);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -439,17 +440,16 @@ function drawHost() {
   hctx.restore();
 }
 const isPoll = (b) => b.answer === undefined;
-// สัดส่วนคนเลือกแต่ละข้อ — ตอนนี้สุ่มไว้ก่อน (สุ่มครั้งเดียวต่อซุ้ม ต่อการเปิดเกม) รวมกันได้ 100 พอดี
-const pollPct = {};
-function getPct(i) {
-  if (pollPct[i]) return pollPct[i];
-  const n = BOOTHS[i].choices.length;
-  const w = Array.from({ length: n }, () => 8 + Math.random() * 40);
-  const sum = w.reduce((a, v) => a + v, 0);
-  const p = w.map((v) => Math.round((v / sum) * 100));
-  p[p.indexOf(Math.max(...p))] += 100 - p.reduce((a, v) => a + v, 0);
-  return (pollPct[i] = p);
+// แปลงจำนวนโหวตเป็น % ให้รวมกันได้ 100 พอดี (ปัดแบบเศษเหลือมากสุดได้ก่อน)
+function toPct(c) {
+  const N = c.reduce((a, v) => a + v, 0);
+  if (!N) return c.map(() => 0);
+  const raw = c.map((v) => (v * 100) / N), p = raw.map(Math.floor);
+  let left = 100 - p.reduce((a, v) => a + v, 0);
+  raw.map((v, i) => [v - p[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { p[i]++; left--; } });
+  return p;
 }
+let pendingVote = null;
 const POLL_ASK = ["คุณคิดว่ายังไง?", "เลือกตามใจได้เลย ไม่มีผิด!", "ถ้าเป็นคุณ จะเลือกข้อไหน?"];
 const POLL_SAME = ["คิดเหมือนคนส่วนใหญ่เลย!", "ใจตรงกับหลายคนเลยนะ", "เป็นตัวเลือกยอดนิยม!"];
 const POLL_RARE = ["ไอเดียแหวกแนวดีนะ!", "มุมมองไม่เหมือนใครเลย", "ชอบความกล้าคิดต่าง!"];
@@ -488,26 +488,45 @@ function passBooth() {
 function vote(k) {
   if (quizLocked) return;
   quizLocked = true;
-  const p = getPct(quizIdx);
-  const btns = [...$("qChoices").children];
-  btns.forEach((bt, j) => {
+  const b = BOOTHS[quizIdx];
+  [...$("qChoices").children].forEach((bt, j) => {
     bt.disabled = true;
     bt.classList.add("voted");
     if (j === k) bt.classList.add("mine");
+  });
+  $("qMsg").textContent = "กำลังนับผลโหวต…"; $("qMsg").className = "msg";
+  $("qBubble").textContent = "ขอบคุณที่ช่วยออกความเห็นนะ!";
+  hostMood = "happy";
+  burst(b.x, GY - 130, 25);
+  $("qLater").classList.add("hidden");
+  $("qNext").classList.remove("hidden");
+  const key = window.QW_boothKey(b);
+  pendingVote = { key, k, idx: quizIdx, timer: setTimeout(() => showVotes(null), 3500) };
+  if (!send({ t: "vote", k: key, n: b.choices.length, c: k })) showVotes(null);
+}
+function showVotes(counts) {
+  const pv = pendingVote;
+  if (!pv) return;
+  clearTimeout(pv.timer); pendingVote = null;
+  if (!quizOpen || quizIdx !== pv.idx) return;
+  const msg = $("qMsg");
+  if (!counts) {
+    msg.textContent = "ตอนนี้ออฟไลน์อยู่ เลยยังนับผลโหวตไม่ได้ ไปต่อได้เลยนะ";
+    msg.className = "msg soft";
+    return;
+  }
+  const N = counts.reduce((a, v) => a + v, 0), p = toPct(counts), k = pv.k;
+  [...$("qChoices").children].forEach((bt, j) => {
     bt.querySelector(".pct").textContent = p[j] + "%";
     requestAnimationFrame(() => bt.style.setProperty("--p", p[j] + "%"));
   });
-  const top = p[k] === Math.max(...p);
-  $("qMsg").innerHTML = "";
-  $("qMsg").append(`${top ? pick(POLL_SAME) : pick(POLL_RARE)} `);
-  const sm = document.createElement("small"); sm.textContent = `${p[k]}% ของผู้เล่นเลือกเหมือนคุณ`;
-  $("qMsg").append(sm);
-  $("qMsg").className = "msg good";
-  $("qBubble").textContent = "ขอบคุณที่ช่วยออกความเห็นนะ!";
-  hostMood = "happy";
-  burst(BOOTHS[quizIdx].x, GY - 130, 25);
-  $("qLater").classList.add("hidden");
-  $("qNext").classList.remove("hidden");
+  msg.innerHTML = "";
+  const head = N <= 1 ? "คุณเป็นคนแรกที่ตอบซุ้มนี้! 🎉" : p[k] === Math.max(...p) ? pick(POLL_SAME) : pick(POLL_RARE);
+  msg.append(head + " ");
+  const sm = document.createElement("small");
+  sm.textContent = N <= 1 ? "ตอนนี้มีคนตอบแล้ว 1 คน" : `ตอบแล้ว ${N} คน · ${p[k]}% เลือกเหมือนคุณ`;
+  msg.append(sm);
+  msg.className = "msg good";
 }
 $("qNext").onclick = passBooth;
 function answer(ch, bt) {
@@ -597,7 +616,7 @@ function connect() {
   const sock = ws;
   sock.onopen = () => {
     retry = 0;
-    send({ t: "hello", name: me.name, look: me.look, x: Math.round(me.x), f: me.f, c: me.c, fin: me.fin });
+    send({ t: "hello", name: me.name, look: me.look, x: Math.round(me.x), f: me.f, c: me.c, fin: me.fin, pid: PID });
     sent = { x: Math.round(me.x), f: me.f, w: false };
     clearInterval(pingTimer);
     pingTimer = setInterval(() => { if (sock.readyState === 1) sock.send("ping"); }, 25000);
@@ -659,6 +678,9 @@ function onMsg(m) {
         toast(`🎉 ${m.name} ถึงเส้นชัยเป็นคนที่ ${m.rank}!`);
         if (finishOpen) renderFinList();
       }
+      break;
+    case "votes":
+      if (pendingVote && m.k === pendingVote.key && Array.isArray(m.c)) showVotes(m.c);
       break;
     case "full":
       toast("ห้องนี้เต็มแล้ว ลองห้องอื่นด้วย ?room=ชื่อห้อง");
