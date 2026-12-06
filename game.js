@@ -64,6 +64,8 @@ let racing = false, raceV = 0, raceGoT = -9, raceStartAt = -9;
 const taps = [];                    // เวลาที่แตะในช่วงวิ่งแข่ง
 const speedMult = () => BONUS[Math.min(2, matched.filter(Boolean).length)];
 const particles = [];
+const dust = []; // ฝุ่นฟุ้งหลังเท้าตอนวิ่งแข่ง
+let dustT = 0;
 
 /* ---------------- canvas ---------------- */
 const cv = $("game");
@@ -551,6 +553,16 @@ function update(dt) {
   me.x = clamp(nx, 40, WORLD_W - 40);
   if (!me.fin && me.x >= FINISH_X) reachFinish();
   me.phase += dt * (me.w ? (racing ? 7 + raceV / 30 : 11) : 3);
+  if (racing && raceV > 70 && (dustT -= dt) <= 0) {
+    dustT = clamp(0.12 - raceV / 6000, 0.04, 0.12);
+    dust.push({ x: me.x - 22 + Math.random() * 8, y: GY + 14 + Math.random() * 4, vx: -30 - Math.random() * 40, vy: -18 - Math.random() * 20,
+      r: 5 + Math.random() * 4 + raceV / 120, life: 0.55 });
+  }
+  for (let i = dust.length - 1; i >= 0; i--) {
+    const d = dust[i];
+    d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 30 * dt; d.r += dt * 14; d.life -= dt;
+    if (d.life <= 0) dust.splice(i, 1);
+  }
   if (me.emoteT > 0) me.emoteT -= dt;
 
   for (const o of others.values()) {
@@ -606,6 +618,7 @@ function render() {
     if (!crowded) drawTag(sx, TAG + o.dy, o.name, false, o.c, total);
     if (o.emoteT > 0) drawEmote(sx, EMO + o.dy, o.emote, o.emoteT);
   }
+  for (const d of dust) { c.fillStyle = `rgba(240,222,192,${(d.life / 0.55) * 0.55})`; ell(c, d.x - camX, d.y, d.r, d.r * 0.8); }
   if (started) {
     const sx = me.x - camX;
     drawChar(c, sx, GY + 20, me.look, me.f, me.phase, me.w, t, me.seed);
@@ -881,7 +894,7 @@ function resetRun(msg) {
   closeQuiz(); quizLocked = false;
   finishOpen = false; $("finish").classList.add("hidden");
   me.x = START_X; me.f = 1; me.c = 0; me.fin = false; myRank = 0;
-  picks = []; matched = []; setRace(false);
+  picks = []; matched = []; setRace(false); dust.length = 0;
   camX = 0; updateHud();
   toast(msg);
 }
@@ -1081,19 +1094,43 @@ function holdButton(el, key) {
 // ปุ่มแตะรัว ๆ ช่วงวิ่งแข่ง: นับทุกนิ้วที่แตะ แต่พร้อมกันได้ไม่เกิน 3 นิ้ว
 const tapBtn = $("tapBtn");
 let tapHitT = 0;
-function addTaps(n) {
+// คำน่ารัก ๆ เด้งขึ้นจากจุดที่แตะ
+const POP_WORDS = ["Run!", "วิ่ง!", "ฟิ้ว~", "ซิ่ง!", "💨", "🏃", "ตึก ๆ", "Go!", "เร็วอีก!", "✨", "ปู๊น ๆ", "สู้ ๆ!"];
+const POP_COLORS = ["#ff8a3d", "#ff6f91", "#4db6ac", "#7e8ef1", "#f6b93b", "#66bb6a"];
+const tapFx = $("tapFx");
+function popWord(x, y) {
+  if (tapFx.childElementCount > 14) tapFx.firstChild.remove();
+  const el = document.createElement("span");
+  el.className = "pop";
+  el.textContent = pick(POP_WORDS);
+  el.style.left = x + (Math.random() - 0.5) * 30 + "px";
+  el.style.top = y - 10 + "px";
+  el.style.setProperty("--c", pick(POP_COLORS));
+  el.style.setProperty("--dx", (Math.random() - 0.5) * 90 + "px");
+  el.style.setProperty("--r", (Math.random() - 0.5) * 30 + "deg");
+  el.style.fontSize = 18 + Math.random() * 10 + "px";
+  el.addEventListener("animationend", () => el.remove());
+  tapFx.appendChild(el);
+}
+function addTaps(n, pts) {
   if (!racing || n <= 0 || quizOpen || finishOpen || t < raceStartAt) return;
   for (let i = 0; i < n; i++) taps.push(t);
   if (taps.length > 60) taps.splice(0, taps.length - 60);
   tapBtn.classList.add("hit");
   clearTimeout(tapHitT); tapHitT = setTimeout(() => tapBtn.classList.remove("hit"), 70);
+  const r = tapBtn.getBoundingClientRect();
+  for (let i = 0; i < n; i++) {
+    const p = pts && pts[i];
+    popWord(p ? p[0] : r.left + r.width * (0.25 + Math.random() * 0.5), p ? p[1] : r.top + r.height * 0.4);
+  }
 }
 tapBtn.addEventListener("touchstart", (e) => {
   e.preventDefault();
   const before = e.touches.length - e.changedTouches.length;
-  addTaps(Math.min(e.changedTouches.length, 3 - before));
+  const n = Math.min(e.changedTouches.length, 3 - before);
+  addTaps(n, [...e.changedTouches].slice(0, Math.max(0, n)).map((tc) => [tc.clientX, tc.clientY]));
 }, { passive: false });
-tapBtn.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") { e.preventDefault(); addTaps(1); } });
+tapBtn.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") { e.preventDefault(); addTaps(1, [[e.clientX, e.clientY]]); } });
 tapBtn.addEventListener("contextmenu", (e) => e.preventDefault());
 holdButton($("btnLeft"), "left");
 holdButton($("btnRight"), "right");

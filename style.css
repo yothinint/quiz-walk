@@ -44,16 +44,28 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   .pad { width: 62px; height: 62px; font-size: 24px; opacity: .85; }
 }
 /* ปุ่มแตะรัว ๆ ช่วงวิ่งแข่ง (ใหญ่พอให้วางได้หลายนิ้ว) */
-.tap { pointer-events: auto; flex: 1; height: min(150px, 24vh); border-radius: 30px; font-size: 30px; font-weight: 600; color: #fff;
+.tap { pointer-events: auto; width: min(72vw, 290px); height: min(92px, 14vh); border-radius: 26px; font-size: 24px; font-weight: 600; color: #fff;
   background: linear-gradient(#ffa261, var(--accent)); box-shadow: 0 7px 0 var(--accent-dark), 0 12px 24px rgba(120, 60, 20, .25);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: none;
   text-shadow: 0 2px 0 rgba(150, 70, 10, .35); animation: tapPulse 1.2s ease-in-out infinite; }
-.tap small { font-size: 15px; font-weight: 400; opacity: .92; text-shadow: none; }
+.tap small { font-size: 13px; font-weight: 400; opacity: .92; text-shadow: none; }
 .tap.hit { transform: translateY(5px) scale(.985); box-shadow: 0 2px 0 var(--accent-dark), 0 6px 14px rgba(120, 60, 20, .2); animation: none; }
 @keyframes tapPulse { 50% { filter: brightness(1.08); } }
 #controls.race .pad, #controls.race .emotes { display: none; }
+#controls.race { justify-content: center; }
 .tap.wait { background: linear-gradient(#ffd08f, #f5b25e); box-shadow: 0 7px 0 #d68c35; animation: none; }
-@media (pointer: fine) { .tap { height: 96px; max-width: 520px; margin: 0 auto; } }
+@media (pointer: fine) { .tap { height: 78px; width: 280px; } }
+/* คำเด้ง ๆ ตอนแตะวิ่ง */
+#tapFx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.pop { position: absolute; left: 0; top: 0; font-weight: 600; font-size: 22px; white-space: nowrap; color: #fff;
+  -webkit-text-stroke: 5px var(--c); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(90, 50, 20, .18);
+  animation: popUp .75s cubic-bezier(.2, .9, .3, 1) forwards; will-change: transform, opacity; }
+@keyframes popUp {
+  0% { transform: translate(-50%, -50%) translate(0, 0) rotate(var(--r)) scale(.4); opacity: 0; }
+  18% { transform: translate(-50%, -50%) translate(calc(var(--dx) * .3), -26px) rotate(var(--r)) scale(1.2); opacity: 1; }
+  35% { transform: translate(-50%, -50%) translate(calc(var(--dx) * .5), -40px) rotate(var(--r)) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) translate(var(--dx), -96px) rotate(calc(var(--r) * -1)) scale(.85); opacity: 0; }
+}
 
 /* ---------- toast ---------- */
 #toasts { position: fixed; top: 86px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px;
