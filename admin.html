@@ -38,10 +38,11 @@
   .gate b { font-size: 17px; }
   .gate .st { font-size: 14px; }
   .gate.open { border-color: #9fd6a2; background: #f1fbf0; }
+  .gate.race:not(.open) { border-color: #ffc58f; background: #fff6ec; }
   .gate button { min-width: 150px; font-weight: 600; }
   .gate .openBtn { background: var(--teal); color: #fff; box-shadow: 0 4px 0 var(--teal-d); }
   .gate .openBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--teal-d); }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
   .stat { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 8px 10px; text-align: center; }
   .stat .n { font-size: 26px; font-weight: 600; color: var(--accent-d); line-height: 1.2; }
   .stat .l { font-size: 13px; color: var(--soft); }
@@ -85,8 +86,8 @@
 
   <div id="panel" class="hidden">
     <section class="card">
-      <h2>🚧 ที่กั้นหน้าซุ้ม</h2>
-      <p class="muted" style="margin:0">ผู้เล่นจะเดินไปตอบคำถามที่ซุ้มไม่ได้จนกว่าจะกด "เปิดทาง" · กดแล้วผู้เล่นทุกคนเห็นที่กั้นหายไปทันที</p>
+      <h2>🚧 ที่กั้น</h2>
+      <p class="muted" style="margin:0">ผู้เล่นจะเดินไปตอบคำถามที่ซุ้มไม่ได้จนกว่าจะกด "เปิดทาง" · ตอบครบแล้วไปรอที่จุดเริ่มวิ่ง กด "เริ่มวิ่ง!" แล้วทุกคนนับถอยหลัง 3-2-1 ออกตัวพร้อมกัน</p>
       <div id="gates"></div>
     </section>
 
@@ -119,7 +120,7 @@
     </section>
   </div>
 </main>
-<script src="questions.js?v=7"></script>
+<script src="questions.js?v=8"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -151,7 +152,7 @@
       if (m.t === "denied") {
         authed = false; key = "";
         try { localStorage.removeItem("qw-admin-key"); } catch {}
-        $("loginErr").textContent = "รหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้ง";
+        $("loginErr").textContent = "รหัสผ่านไม่ถูกต้อง (ถ้าแน่ใจว่าถูก รอ 3 วินาทีแล้วลองใหม่)";
         showLogin(true);
       } else if (m.t === "state") {
         if (!authed) { authed = true; try { localStorage.setItem("qw-admin-key", key); } catch {} showLogin(false); }
@@ -175,10 +176,11 @@
     if (on) $("pw").focus();
   }
 
-  const gateX = (i) => BOOTHS[i].x - L.GATE_OFFSET;
+  const RACE = BOOTHS.length; // ที่กั้นจุดเริ่มวิ่งแข่ง ต่อจากซุ้มสุดท้าย
+  const gateX = (i) => (i < RACE ? BOOTHS[i].x - L.GATE_OFFSET : L.RACE_START);
   function stageOf(p) {
     if (p.rank) return "fin";
-    if (p.c >= BOOTHS.length) return "race";
+    if (p.c >= BOOTHS.length) return state.gates[RACE] ? "race" : "line";
     return "b" + p.c;
   }
   function render() {
@@ -198,11 +200,31 @@
       bt.onclick = () => send({ t: "gate", i, open: !open });
       gbox.appendChild(el);
     });
+    // จุดเริ่มวิ่งแข่ง
+    {
+      const open = state.gates[RACE];
+      const ready = state.players.filter((p) => p.c >= RACE && !p.rank).length;
+      const notyet = state.players.filter((p) => p.c < RACE).length;
+      const el = document.createElement("div");
+      el.className = "gate race" + (open ? " open" : "");
+      el.innerHTML = `<div class="info"><b>🏁 จุดเริ่มวิ่งแข่ง</b><div class="st"></div></div><button></button>`;
+      el.querySelector(".st").textContent = open
+        ? `✅ ปล่อยตัวแล้ว · คนที่ตอบครบทีหลังจะวิ่งได้ทันที`
+        : `🔒 รอปล่อยตัว · พร้อมแล้ว ${ready} คน · ยังตอบไม่ครบ ${notyet} คน`;
+      const bt = el.querySelector("button");
+      bt.className = open ? "ghost" : "openBtn";
+      bt.textContent = open ? "ปิดจุดเริ่มอีกครั้ง" : "เริ่มวิ่ง! 🏁";
+      bt.onclick = () => {
+        if (!open && notyet && !confirm(`ยังมี ${notyet} คนตอบไม่ครบ เริ่มวิ่งเลยไหม?\n(คนที่ตอบครบทีหลังจะออกวิ่งได้ทันทีเมื่อตอบเสร็จ)`)) return;
+        send({ t: "gate", i: RACE, open: !open });
+      };
+      gbox.appendChild(el);
+    }
     // สถิติ
     const st = {}; state.players.forEach((p) => { const s = stageOf(p); st[s] = (st[s] || 0) + 1; });
     const items = [["ออนไลน์", state.players.length]];
     BOOTHS.forEach((b, i) => items.push([i === 0 ? "ยังไม่ผ่านซุ้ม 1" : `ผ่านซุ้ม ${i} แล้ว`, st["b" + i] || 0]));
-    items.push(["กำลังวิ่งแข่ง", st.race || 0], ["ถึงเส้นชัย", st.fin || 0]);
+    items.push(["รอที่จุดเริ่ม", st.line || 0], ["กำลังวิ่งแข่ง", st.race || 0], ["ถึงเส้นชัย", st.fin || 0]);
     $("stats").innerHTML = items.map(([l, n]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
     // แถบตำแหน่ง
     const tr = $("track"); tr.innerHTML = "";
@@ -211,6 +233,8 @@
       const m = document.createElement("div"); m.className = "m"; m.style.left = pct(b.x) + "%";
       m.innerHTML = `<span>ซุ้ม ${i + 1}</span>`; tr.appendChild(m);
     });
+    const sl = document.createElement("div"); sl.className = "m"; sl.style.left = pct(L.RACE_START) + "%";
+    sl.innerHTML = "<span>เริ่มวิ่ง</span>"; tr.appendChild(sl);
     const f = document.createElement("div"); f.className = "m"; f.style.left = pct(L.FINISH_X) + "%";
     f.innerHTML = "<span>🏁</span>"; tr.appendChild(f);
     state.players.forEach((p, k) => {

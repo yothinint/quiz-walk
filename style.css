@@ -52,6 +52,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .tap.hit { transform: translateY(5px) scale(.985); box-shadow: 0 2px 0 var(--accent-dark), 0 6px 14px rgba(120, 60, 20, .2); animation: none; }
 @keyframes tapPulse { 50% { filter: brightness(1.08); } }
 #controls.race .pad, #controls.race .emotes { display: none; }
+.tap.wait { background: linear-gradient(#ffd08f, #f5b25e); box-shadow: 0 7px 0 #d68c35; animation: none; }
 @media (pointer: fine) { .tap { height: 96px; max-width: 520px; margin: 0 auto; } }
 
 /* ---------- toast ---------- */

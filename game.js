@@ -9,6 +9,9 @@ const START_X = LAYOUT.START_X || 240;          // จุดเกิด
 const FINISH_X = LAYOUT.FINISH_X || 4700;       // เส้นชัย
 const WORLD_W = LAYOUT.WORLD_W || 5100;         // ความยาวโลก
 const GATE_OFFSET = LAYOUT.GATE_OFFSET || 175;  // ที่กั้น (แอดมินเปิด) อยู่ก่อนกลางซุ้มกี่พิกเซล
+const RACE_START = LAYOUT.RACE_START || 1920;   // จุดเริ่มวิ่งแข่ง (ที่กั้นอันสุดท้าย แอดมินกดเริ่มพร้อมกัน)
+const RACE_GATE = BOOTHS.length;                // ลำดับของที่กั้นจุดเริ่มวิ่ง (ต่อจากซุ้มสุดท้าย)
+const COUNTDOWN = 3;                            // นับถอยหลังก่อนออกตัว (วินาที)
 const SPEED = 260;     // ความเร็วเดิน (พิกเซล/วินาที)
 const GATE_GAP = 46;   // หยุดหน้าซุ้มกี่พิกเซล
 // ช่วงวิ่งแข่งหลังซุ้มสุดท้าย: ความเร็ว = จำนวนแตะต่อวินาที × RACE_PX (แตะพร้อมกันนับได้สูงสุด 3 นิ้ว)
@@ -57,7 +60,7 @@ let gatesOpen = [];                 // ที่กั้นหน้าซุ�
 const gateFx = {};                  // i → เวลาที่เริ่มเปิด (ใช้ทำแอนิเมชัน)
 let picks = [];                     // ข้อที่ผู้เล่นเลือกในแต่ละซุ้ม
 let matched = [];                   // ซุ้มไหนตอบตรงกับคนส่วนใหญ่
-let racing = false, raceV = 0, raceGoT = -9;
+let racing = false, raceV = 0, raceGoT = -9, raceStartAt = -9;
 const taps = [];                    // เวลาที่แตะในช่วงวิ่งแข่ง
 const speedMult = () => BONUS[Math.min(2, matched.filter(Boolean).length)];
 const particles = [];
@@ -159,7 +162,7 @@ const DECOR = [
   ["tree", 80, 150], ["flowers", 330, 50], ["fence", 450, 55], ["tree", 560, 150], ["scarecrow", 680, 110],
   ["flowers", 1190, 50], ["barrow", 1250, 70], ["tree", 1340, 150],
   // ช่วงวิ่งแข่ง
-  ["basket", 1880, 55], ["tree", 1990, 150], ["flowers", 2090, 50], ["can", 2250, 42], ["tree", 2400, 150],
+  ["tree", 2060, 150], ["basket", 2170, 55], ["can", 2290, 42], ["tree", 2400, 150],
   ["fence", 2550, 55], ["scarecrow", 2720, 110], ["flowers", 2850, 50], ["tree", 2980, 150], ["barrow", 3150, 70],
   ["flowers", 3300, 50], ["tree", 3430, 150], ["fence", 3600, 55], ["basket", 3760, 55], ["tree", 3900, 150],
   ["scarecrow", 4060, 110], ["flowers", 4200, 50], ["can", 4330, 42], ["tree", 4450, 150], ["flowers", 4950, 50],
@@ -206,7 +209,22 @@ function drawFinishArt(sx) {
 }
 
 // ที่กั้นหน้าซุ้ม: ปิดไว้จนกว่าแอดมินจะกดเปิดในห้องควบคุม (admin.html)
-const gateX = (i) => BOOTHS[i].x - GATE_OFFSET;
+const gateX = (i) => (i < BOOTHS.length ? BOOTHS[i].x - GATE_OFFSET : RACE_START);
+// เส้นเริ่มวิ่งบนทางเดิน + ป้ายธง (อยู่ตลอด)
+function drawStartLine(sx) {
+  const PY = GY + 20;
+  c.save();
+  c.fillStyle = "rgba(255,255,255,.85)";
+  for (let k = 0; k < 6; k++) { c.beginPath(); c.ellipse(sx + 30 + k * 1.5, PY - 8 + k * 7, 5, 3.2, 0, 0, Math.PI * 2); c.fill(); }
+  // เสาธงสูงกว่าป้ายรอ จะได้ไม่ทับกัน
+  c.fillStyle = "#7a4a22"; rr(c, sx + 80, PY - 168, 6, 162, 3); c.fill();
+  const wave = Math.sin(t * 3) * 2;
+  c.fillStyle = "#ff8a3d"; c.beginPath(); c.moveTo(sx + 86, PY - 168); c.lineTo(sx + 186, PY - 166 + wave);
+  c.lineTo(sx + 176, PY - 152 + wave); c.lineTo(sx + 186, PY - 138 + wave); c.lineTo(sx + 86, PY - 140); c.closePath(); c.fill();
+  c.fillStyle = "#fff"; c.font = `600 14px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("🏁 จุดเริ่มวิ่ง", sx + 131, PY - 153 + wave / 2);
+  c.restore();
+}
 function drawGate(i, sx) {
   let k = 0; // 0 = ปิด → 1 = เปิดหมด (ลอยขึ้นแล้วจางหาย)
   if (gatesOpen[i]) {
@@ -240,7 +258,7 @@ function drawGate(i, sx) {
   // ป้ายรอ (แกว่งนิด ๆ) เยื้องขวา ไม่ให้ทับป้ายชื่อคนที่ยืนรอ
   c.save(); c.translate(34, -h - 4); c.rotate(Math.sin(t * 2) * 0.05);
   c.font = `600 14px ${FONT}`;
-  const label = "⏳ รอทีมงานเปิดนะ", lw = c.measureText(label).width + 22;
+  const label = i === RACE_GATE ? "⏳ รอสัญญาณเริ่มวิ่ง" : "⏳ รอทีมงานเปิดนะ", lw = c.measureText(label).width + 22;
   c.fillStyle = "#fff8ec"; c.strokeStyle = "#e4572e"; c.lineWidth = 2.5;
   rr(c, -lw / 2, -28, lw, 28, 10); c.fill(); c.stroke();
   c.fillStyle = "#b2401c"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(label, 0, -13);
@@ -494,11 +512,15 @@ function update(dt) {
   t += dt;
   const blocked = !started || quizOpen || finishOpen;
   let nx;
+  if (racing && raceStartAt > 0 && t >= raceStartAt && $("tapBtn").classList.contains("wait")) {
+    $("tapBtn").classList.remove("wait");
+    burst(gateX(RACE_GATE), GY - 70, 40);
+  }
   if (racing) {
     // วิ่งแข่ง: ยิ่งแตะถี่ (และหลายนิ้วพร้อมกัน สูงสุด 3) ยิ่งเร็ว
     while (taps.length && t - taps[0] > RACE_WINDOW) taps.shift();
     const rate = Math.min(RACE_MAX_RATE, taps.length / RACE_WINDOW);
-    const target = blocked ? 0 : rate * RACE_PX * speedMult();
+    const target = blocked || t < raceStartAt ? 0 : rate * RACE_PX * speedMult();
     raceV += (target - raceV) * Math.min(1, dt * (target > raceV ? 8 : 3));
     if (raceV < 3) raceV = 0;
     me.w = raceV > 12;
@@ -510,12 +532,15 @@ function update(dt) {
     if (dir) me.f = dir;
     nx = me.x + dir * SPEED * speedMult() * dt;
     const booth = BOOTHS[me.c];
-    if (booth && !gatesOpen[me.c] && dir > 0) {
-      // ที่กั้นยังปิดอยู่ → เดินผ่านไม่ได้
+    if (!me.fin && me.c <= RACE_GATE && !gatesOpen[me.c] && dir > 0) {
+      // ที่กั้นยังปิดอยู่ → เดินผ่านไม่ได้ (หน้าซุ้ม หรือจุดเริ่มวิ่ง)
       const stop = gateX(me.c) - 66;
       if (nx > stop) {
         nx = Math.max(me.x, Math.min(nx, stop));
-        if (t - gateToastT > 4) { gateToastT = t; toast("ยังไปต่อไม่ได้ รอทีมงานเปิดที่กั้นแป๊บนึงนะ ⏳"); }
+        if (t - gateToastT > 4) {
+          gateToastT = t;
+          toast(me.c === RACE_GATE ? "รอที่จุดเริ่มวิ่งก่อนนะ ทุกคนจะออกตัวพร้อมกัน ⏳" : "ยังไปต่อไม่ได้ รอทีมงานเปิดที่กั้นแป๊บนึงนะ ⏳");
+        }
       }
     }
     if (booth && nx >= booth.x - GATE_GAP) {
@@ -567,7 +592,8 @@ function render() {
     BOOTHS.forEach((b, i) => { if (vis(b.x)) drawBooth(b, i, b.x - camX, i < me.c); });
     if (vis(FINISH_X)) drawFinish(FINISH_X - camX);
   }
-  BOOTHS.forEach((b, i) => { if (vis(gateX(i))) drawGate(i, gateX(i) - camX); });
+  if (vis(RACE_START)) drawStartLine(RACE_START - camX);
+  for (let i = 0; i <= RACE_GATE; i++) if (vis(gateX(i))) drawGate(i, gateX(i) - camX);
   const TAG = artReady ? GY - 78 : GY - 52, EMO = TAG - 50;
 
   const total = BOOTHS.length;
@@ -591,6 +617,15 @@ function render() {
     c.fillStyle = p.col; c.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); c.restore();
   }
   if (started) drawMiniMap();
+  // นับถอยหลัง 3-2-1 ก่อนออกตัว
+  if (racing && t < raceStartAt) {
+    const left = raceStartAt - t, n = Math.ceil(left), fr = n - left; // fr: 0→1 ภายในแต่ละวินาที
+    c.save(); c.globalAlpha = 1 - fr * 0.5; c.translate(W / 2, H * 0.36); c.scale(1.4 - fr * 0.4, 1.4 - fr * 0.4);
+    c.font = `600 ${Math.min(96, W / 4)}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.lineWidth = 12; c.strokeStyle = "#fff"; c.strokeText(String(n), 0, 0);
+    c.fillStyle = "#e8701f"; c.fillText(String(n), 0, 0);
+    c.restore();
+  }
   // ป้าย "วิ่ง!" ตอนเริ่มช่วงวิ่งแข่ง
   const gt = t - raceGoT;
   if (gt >= 0 && gt < 1.6) {
@@ -722,9 +757,9 @@ function passBooth() {
   closeQuiz(); updateHud();
   if (me.c < BOOTHS.length) toast(`ผ่านซุ้มที่ ${me.c} แล้ว! เดินต่อไปอีกนิด →`);
   else if (!me.fin) {
-    setRace(true);
-    toast("🏁 ช่วงวิ่งแข่ง! แตะปุ่มรัว ๆ ไปให้ถึงเส้นชัยก่อนใคร");
     refreshBonus();
+    if (gatesOpen[RACE_GATE]) beginRace(0); // แอดมินเริ่มไปแล้ว (มาช้า) → วิ่งได้เลย
+    else toast("ตอบครบแล้ว! เดินไปรอที่จุดเริ่มวิ่งแข่ง 🏁 →");
   }
 }
 // เทียบกับผลโหวตล่าสุดของทั้งห้อง (ตอนตอบอาจยังมีคนตอบน้อย)
@@ -744,7 +779,15 @@ function setRace(on) {
   input.left = input.right = input.kl = input.kr = false;
   $("controls").classList.toggle("race", on);
   $("tapBtn").classList.toggle("hidden", !on);
-  if (on) raceGoT = t;
+  if (!on) raceStartAt = raceGoT = -9;
+}
+// เริ่มช่วงวิ่งแข่ง: ขึ้นปุ่มแตะทันที (วางนิ้วรอได้) แต่จะนับแตะหลังนับถอยหลังจบ
+function beginRace(countdown) {
+  setRace(true);
+  raceStartAt = raceGoT = t + countdown;
+  $("tapBtn").classList.toggle("wait", countdown > 0);
+  if (countdown > 0) toast("🏁 เตรียมตัว! กำลังจะเริ่มวิ่งแข่ง");
+  else toast("🏁 ช่วงวิ่งแข่ง! แตะปุ่มรัว ๆ ไปให้ถึงเส้นชัยก่อนใคร");
 }
 function vote(k) {
   if (quizLocked) return;
@@ -909,10 +952,18 @@ function toastSome(kind, msg, gap = 2.5) {
 }
 function setGates(g, animate) {
   const prev = gatesOpen;
-  gatesOpen = BOOTHS.map((_, i) => !!(g && g[i]));
+  gatesOpen = Array.from({ length: RACE_GATE + 1 }, (_, i) => !!(g && g[i]));
+  const atLine = started && me.c === RACE_GATE && !me.fin && !racing;
   gatesOpen.forEach((open, i) => {
     if (!open) { delete gateFx[i]; return; }
-    if (prev[i] || !animate) return;
+    if (prev[i]) return;
+    if (i === RACE_GATE) {
+      // จุดเริ่มวิ่ง: ที่กั้นหายตอนนับถอยหลังจบ · คนที่รออยู่นับถอยหลังพร้อมกัน
+      if (animate) gateFx[i] = t + COUNTDOWN;
+      if (atLine) beginRace(animate ? COUNTDOWN : 0);
+      return;
+    }
+    if (!animate) return;
     gateFx[i] = t;
     burst(gateX(i), GY - 70, 40);
     if (started && me.c === i) toast(`🚀 ที่กั้นซุ้มที่ ${i + 1} เปิดแล้ว! ไปกันเลย`);
@@ -1031,7 +1082,7 @@ function holdButton(el, key) {
 const tapBtn = $("tapBtn");
 let tapHitT = 0;
 function addTaps(n) {
-  if (!racing || n <= 0 || quizOpen || finishOpen) return;
+  if (!racing || n <= 0 || quizOpen || finishOpen || t < raceStartAt) return;
   for (let i = 0; i < n; i++) taps.push(t);
   if (taps.length > 60) taps.splice(0, taps.length - 60);
   tapBtn.classList.add("hit");

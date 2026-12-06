@@ -180,7 +180,10 @@ export class Room extends DurableObject {
     if (!a) return;
 
     if (m.t === "admin") {
-      if (!sameKey(String(m.key || ""), this.env.ADMIN_KEY)) {
+      // กันเดารหัส: ใส่ผิดแล้วต้องรอ 3 วินาทีก่อนลองใหม่ (ลองระหว่างนั้น = ไม่ตรวจ ปฏิเสธเลย)
+      const now = Date.now();
+      if (now - (this.lastFail || 0) < 3000 || !sameKey(String(m.key || ""), this.env.ADMIN_KEY)) {
+        this.lastFail = now;
         ws.send(JSON.stringify({ t: "denied" }));
         ws.close(1008, "denied");
         return;
