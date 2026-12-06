@@ -20,7 +20,10 @@ const RACE_PX = 26, RACE_MAX_RATE = 24, RACE_WINDOW = 0.8;
 const BONUS = [1, 1.02, 1.05];
 /* ============================================================ */
 
-const COLORS = ["#fff4e0", "#ffb36b", "#ffd966", "#9ccc65", "#4db6ac", "#64b5f6", "#b39ddb", "#f48fb1"];
+const COLORS = ["#fff4e0", "#ffcfa3", "#ffe797", "#cfe8a8", "#ace0d6", "#b5d8f7", "#d8c9f2", "#fcc6da"]; // โทนพาสเทล
+// สีชุดเก่า (เข้มกว่า) ที่อาจบันทึกไว้ในเครื่องผู้เล่น → เปลี่ยนเป็นสีพาสเทลที่ตรงกัน
+const OLD_COLORS = { "#ffb36b": "#ffcfa3", "#ffd966": "#ffe797", "#9ccc65": "#cfe8a8", "#4db6ac": "#ace0d6",
+  "#64b5f6": "#b5d8f7", "#b39ddb": "#d8c9f2", "#f48fb1": "#fcc6da" };
 const ACCS = [["none", "ไม่ใส่"], ["straw", "หมวกฟาง"], ["bandana", "ผ้าโพกหัว"], ["sprout", "ต้นอ่อน"], ["cap", "หมวกแก๊ป"],
   ["carrot", "กิ๊บแครอท"], ["flower", "มงกุฎดอกไม้"]];
 const EMOTES = { wave: "👋", heart: "❤️", haha: "😂" };
@@ -83,10 +86,10 @@ resize();
 
 /* ---------------- ภาพกราฟิก (img/ สร้างจาก tools/prepare_art.py) ----------------
    ถ้าโหลดภาพไม่ครบ เกมจะวาดแบบเดิม (รูปทรงง่าย ๆ) แทนอัตโนมัติ                          */
-const ART_V = 3;
+const ART_V = 4;
 const IMG = {};
 let artReady = false;
-const ART_NAMES = ["sky", "hills", "ground", "body", "boots", "booth", "finish", "host-ok", "host-happy", "host-oops",
+const ART_NAMES = ["sky", "hills", "ground", "body", "body-tired", "boots", "booth", "finish", "host-ok", "host-happy", "host-oops",
   "sign", "tree", "scarecrow", "barrow", "fence", "basket", "can", "flowers", ...ACCS.slice(1).map((a) => "acc-" + a[0])];
 Promise.all(ART_NAMES.map((n) => new Promise((res) => {
   const im = new Image();
@@ -102,9 +105,10 @@ const ACC_POS = {
 };
 // ลงสีขนตัวละคร: เฉพาะส่วนสีครีมอ่อน (ตา แก้ม ปาก เส้นขอบ คงสีเดิม)
 const tintCache = {};
-function tinted(hex) {
-  if (tintCache[hex]) return tintCache[hex];
-  const im = IMG.body, cv2 = document.createElement("canvas");
+function tinted(hex, tired) {
+  const key = hex + (tired ? "t" : "");
+  if (tintCache[key]) return tintCache[key];
+  const im = tired ? IMG["body-tired"] : IMG.body, cv2 = document.createElement("canvas");
   cv2.width = im.width; cv2.height = im.height;
   const x2 = cv2.getContext("2d");
   x2.drawImage(im, 0, 0);
@@ -123,9 +127,22 @@ function tinted(hex) {
     }
     x2.putImageData(d, 0, 0);
   } catch {}
-  return (tintCache[hex] = cv2);
+  return (tintCache[key] = cv2);
 }
-function drawCharArt(ctx, x, y, look, f, phase, walking) {
+// เหงื่อหยดกระเด็นจากหัวด้านหลังตอนวิ่งแข่ง (วนตามจังหวะก้าว)
+function drawSweat(ctx, S, phase) {
+  for (let k = 0; k < 2; k++) {
+    const u = ((phase / (Math.PI * 2) + k * 0.5) % 1 + 1) % 1; // 0→1
+    const x = (-150 - u * 90) * S, y = (-250 + u * 10 + u * u * 90) * S;
+    ctx.save(); ctx.globalAlpha = Math.min(1, (1 - u) * 1.6); ctx.translate(x, y);
+    ctx.rotate(-0.6 - u * 0.5); ctx.scale(S * 7, S * 7);
+    ctx.fillStyle = "#8fd3ff"; ctx.strokeStyle = "#4a9fd8"; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(0, -5); ctx.quadraticCurveTo(3.6, 0, 0, 3.4); ctx.quadraticCurveTo(-3.6, 0, 0, -5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.ellipse(-0.9, 0, 0.8, 1.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+function drawCharArt(ctx, x, y, look, f, phase, walking, tired) {
   const S = BODY_S;
   const s = walking ? Math.sin(phase) : 0;
   const bob = walking ? Math.abs(Math.sin(phase)) * 5 : Math.sin(phase * 0.5) * 1.2;
@@ -140,13 +157,16 @@ function drawCharArt(ctx, x, y, look, f, phase, walking) {
   // ตัว + ของแต่งหัว (ยืด-ยุบนิด ๆ ตอนเดิน)
   ctx.translate(0, -28 * S - bob);
   ctx.scale(1 / Math.sqrt(sq), sq);
-  ctx.drawImage(tinted(look.color), -160 * S, -284 * S, 320 * S, 284 * S);
+  ctx.drawImage(tinted(look.color, tired), -160 * S, -284 * S, 320 * S, 284 * S);
   const a = ACC_POS[look.acc], ai = IMG["acc-" + look.acc];
   if (a && ai) {
     const w = a[2] * S, h = w * ai.height / ai.width;
+    ctx.save();
     ctx.translate((a[0] - 160) * S, (a[1] - 284) * S); ctx.rotate(a[3]);
     ctx.drawImage(ai, -w / 2, -h / 2, w, h);
+    ctx.restore();
   }
+  if (tired) drawSweat(ctx, S, phase); // วาดทีหลังของแต่งหัว จะได้ไม่ถูกบัง
   ctx.restore();
 }
 
@@ -316,8 +336,8 @@ function drawAcc(ctx, acc, f) {
 }
 
 // mood: "ok" | "happy" | "oops"
-function drawChar(ctx, x, y, look, f, phase, walking, tt, seed = 0, mood = "ok") {
-  if (artReady) return drawCharArt(ctx, x, y, look, f, phase, walking);
+function drawChar(ctx, x, y, look, f, phase, walking, tt, seed = 0, mood = "ok", tired = false) {
+  if (artReady) return drawCharArt(ctx, x, y, look, f, phase, walking, tired);
   const col = look.color;
   const s = walking ? Math.sin(phase) : 0;
   const bob = walking ? -Math.abs(Math.sin(phase)) * 5 : Math.sin(phase * 0.5) * 1.2;
@@ -614,14 +634,15 @@ function render() {
   seen.sort((a, b) => a[1].dy - b[1].dy); // แถวหลังวาดก่อน
   const crowded = seen.length > 10;       // คนเยอะ: ซ่อนป้ายชื่อคนอื่น (เหลือแต่ของเรา) จะได้ไม่รก
   for (const [sx, o] of seen) {
-    drawChar(c, sx, GY + 20 + o.dy, o.look, o.f, o.phase, o.walking, t, o.seed);
+    const oTired = o.walking && o.c >= BOOTHS.length && o.rx > RACE_START && o.rx < FINISH_X;
+    drawChar(c, sx, GY + 20 + o.dy, o.look, o.f, o.phase, o.walking, t, o.seed, "ok", oTired);
     if (!crowded) drawTag(sx, TAG + o.dy, o.name, false, o.c, total);
     if (o.emoteT > 0) drawEmote(sx, EMO + o.dy, o.emote, o.emoteT);
   }
   for (const d of dust) { c.fillStyle = `rgba(240,222,192,${(d.life / 0.55) * 0.55})`; ell(c, d.x - camX, d.y, d.r, d.r * 0.8); }
   if (started) {
     const sx = me.x - camX;
-    drawChar(c, sx, GY + 20, me.look, me.f, me.phase, me.w, t, me.seed);
+    drawChar(c, sx, GY + 20, me.look, me.f, me.phase, me.w, t, me.seed, "ok", racing && me.w);
     drawTag(sx, TAG, me.name, true, me.c, total);
     if (me.emoteT > 0) drawEmote(sx, EMO, me.emote, me.emoteT);
   }
@@ -671,7 +692,7 @@ function drawPreview() {
 function loadProfile() {
   try {
     const p = JSON.parse(localStorage.getItem("qw-profile") || "null");
-    if (p) { me.name = String(p.name || "").slice(0, 16); if (COLORS.includes(p.color)) me.look.color = p.color; if (ACCS.some((a) => a[0] === p.acc)) me.look.acc = p.acc; return; }
+    if (p) { me.name = String(p.name || "").slice(0, 16); const col = OLD_COLORS[p.color] || p.color; if (COLORS.includes(col)) me.look.color = col; if (ACCS.some((a) => a[0] === p.acc)) me.look.acc = p.acc; return; }
   } catch {}
   me.look.color = pick(COLORS);
 }

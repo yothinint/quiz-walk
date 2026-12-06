@@ -10,6 +10,7 @@ from PIL import Image
 import sys
 sys.path.insert(0, str(Path(__file__).parent))
 from bandana import make_bandana  # noqa: E402
+from tired_face import make_tired  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR, OUT = ROOT / "assets", ROOT / "img"
@@ -108,6 +109,7 @@ ys = np.where(alpha(g).any(axis=1))[0]
 save("ground", g.crop((4, max(0, ys.min() - 4), g.width - 4, g.height)), 84)
 
 save("body", fit(bbox(load("body")), 320))
+save("body-tired", make_tired(Image.open(OUT / "body.webp")), 88)  # หน้าเหนื่อย >< ตอนวิ่งแข่ง
 save("boots", fit(bbox(load("boots")), 200))
 for n, p in zip(ACC_NAMES, grid(load("acc"), 6)):
     if n == "bandana":  # วาดใหม่ให้แนบหัว (ดู tools/bandana.py)
