@@ -7,6 +7,9 @@ from pathlib import Path
 import json
 import numpy as np
 from PIL import Image
+import sys
+sys.path.insert(0, str(Path(__file__).parent))
+from bandana import make_bandana  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR, OUT = ROOT / "assets", ROOT / "img"
@@ -107,7 +110,10 @@ save("ground", g.crop((4, max(0, ys.min() - 4), g.width - 4, g.height)), 84)
 save("body", fit(bbox(load("body")), 320))
 save("boots", fit(bbox(load("boots")), 200))
 for n, p in zip(ACC_NAMES, grid(load("acc"), 6)):
-    save("acc-" + n, fit(p, 260, 260))
+    if n == "bandana":  # วาดใหม่ให้แนบหัว (ดู tools/bandana.py)
+        save("acc-bandana", make_bandana(Image.open(OUT / "body.webp"), fit(p, 260, 260)), 90)
+    else:
+        save("acc-" + n, fit(p, 260, 260))
 save("booth", fit(bbox(load("booth")), 640))
 fin = bbox(load("finish"))
 save("finish", fit(fin.crop((0, 0, fin.width, fin.height - 14)), 640))  # ตัดเส้นพื้นบาง ๆ ใต้ซุ้ม

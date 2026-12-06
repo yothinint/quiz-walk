@@ -2,28 +2,25 @@
 // Cloudflare Worker + Durable Object: หนึ่งห้อง = หนึ่ง Durable Object, คุยกันด้วย WebSocket
 import { DurableObject } from "cloudflare:workers";
 
-const MAX_PLAYERS = 40;
-const WORLD_MAX_X = 5000;
+const MAX_PLAYERS = 80;
+const WORLD_MAX_X = 10000;
+const TICK_MS = 100; // รวมตำแหน่งทุกคนแล้วส่งพร้อมกัน 10 ครั้ง/วินาที
+const MAX_GATES = 10;
 const EMOTES = ["wave", "heart", "haha"];
 const ACCS = ["none", "straw", "bandana", "sprout", "cap", "carrot", "flower", "party", "bow", "crown", "horns"];
+
+const roomOf = (url) =>
+  (url.searchParams.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/ws") {
-      if (req.headers.get("Upgrade") !== "websocket") {
-        return new Response("expected websocket", { status: 426 });
-      }
-      const room =
-        (url.searchParams.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
-      const stub = env.ROOM.get(env.ROOM.idFromName("room:" + room));
-      return stub.fetch(req);
+      if (req.headers.get("Upgrade") !== "websocket") return new Response("expected websocket", { status: 426 });
+      return env.ROOM.get(env.ROOM.idFromName("room:" + roomOf(url))).fetch(req);
     }
     if (url.pathname === "/votes") {
-      const room =
-        (url.searchParams.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
-      const stub = env.ROOM.get(env.ROOM.idFromName("room:" + room));
-      return stub.fetch(req);
+      return env.ROOM.get(env.ROOM.idFromName("room:" + roomOf(url))).fetch(req);
     }
     return new Response("quiz-walk server ok", { headers: { "content-type": "text/plain; charset=utf-8" } });
   },
@@ -35,7 +32,7 @@ function cleanName(s) {
 }
 function cleanLook(l) {
   l = l || {};
-  const color = /^#[0-9a-fA-F]{6}$/.test(l.color) ? l.color : "#ff8a65";
+  const color = /^#[0-9a-fA-F]{6}$/.test(l.color) ? l.color : "#fff4e0";
   const acc = ACCS.includes(l.acc) ? l.acc : "none";
   return { color, acc };
 }
@@ -47,12 +44,22 @@ function num(v, lo, hi, d = 0) {
 function pub(a) {
   return { id: a.id, name: a.name, look: a.look, x: a.x, f: a.f, w: a.w, c: a.c };
 }
+function sameKey(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !b) return false;
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.env = env;
     // ตอบ ping อัตโนมัติโดยไม่ต้องปลุก Durable Object
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    this.moved = new Map(); // id → [x, f, w] ที่ยังไม่ได้ส่ง
+    this.tick = null;
+    this.adminTimer = null;
   }
 
   async fetch(req) {
@@ -68,8 +75,7 @@ export class Room extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    const joined = this.ctx.getWebSockets().filter((s) => s !== server && s.deserializeAttachment()?.joined).length;
-    if (joined >= MAX_PLAYERS) {
+    if (this.players().length >= MAX_PLAYERS && !new URL(req.url).searchParams.get("admin")) {
       server.send(JSON.stringify({ t: "full" }));
       server.close(1013, "room full");
     } else {
@@ -78,23 +84,113 @@ export class Room extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  others(ws) {
-    return this.ctx.getWebSockets().filter((s) => s !== ws && s.deserializeAttachment()?.joined);
+  // ---------- ตัวช่วย ----------
+  players(except) {
+    return this.ctx.getWebSockets().filter((s) => s !== except && s.deserializeAttachment()?.joined);
   }
-
-  broadcast(ws, msg) {
+  admins() {
+    return this.ctx.getWebSockets().filter((s) => s.deserializeAttachment()?.admin);
+  }
+  broadcast(except, msg) {
     const data = JSON.stringify(msg);
-    for (const s of this.others(ws)) {
-      try { s.send(data); } catch {}
+    for (const s of this.players(except)) { try { s.send(data); } catch {} }
+  }
+  async gates() {
+    const g = (await this.ctx.storage.get("gates")) || [];
+    return Array.from({ length: MAX_GATES }, (_, i) => !!g[i]);
+  }
+  // ส่งตำแหน่งที่เปลี่ยนแบบรวมก้อน แทนการส่งทีละข้อความ (n คน = n ข้อความ/รอบ แทน n×n)
+  queueMove(a) {
+    this.moved.set(a.id, [a.x, a.f, a.w ? 1 : 0]);
+    if (!this.tick) this.tick = setTimeout(() => this.flushMoves(), TICK_MS);
+  }
+  flushMoves() {
+    this.tick = null;
+    if (!this.moved.size) return;
+    const p = [];
+    for (const [id, v] of this.moved) p.push([id, ...v]);
+    this.moved.clear();
+    const data = JSON.stringify({ t: "s", p });
+    for (const s of this.players()) { try { s.send(data); } catch {} }
+  }
+  // ---------- ห้องควบคุม ----------
+  async adminState() {
+    const fin = (await this.ctx.storage.get("fin")) || [];
+    return {
+      t: "state",
+      gates: await this.gates(),
+      players: this.players().map((s) => {
+        const a = s.deserializeAttachment();
+        return { id: a.id, name: a.name, look: a.look, x: a.x, c: a.c, rank: a.rank || 0 };
+      }),
+      fin: fin.map((f) => ({ name: f.name, look: f.look })),
+    };
+  }
+  pushAdmin() {
+    if (this.adminTimer) return;
+    this.adminTimer = setTimeout(async () => {
+      this.adminTimer = null;
+      const admins = this.admins();
+      if (!admins.length) return;
+      const data = JSON.stringify(await this.adminState());
+      for (const s of admins) { try { s.send(data); } catch {} }
+    }, 300);
+  }
+  async adminMessage(ws, m) {
+    switch (m.t) {
+      case "state":
+        ws.send(JSON.stringify(await this.adminState()));
+        return;
+      case "gate": {
+        const i = num(m.i, 0, MAX_GATES - 1, -1);
+        if (i < 0) return;
+        const g = await this.gates();
+        g[i] = !!m.open;
+        await this.ctx.storage.put("gates", g);
+        this.broadcast(null, { t: "gates", g });
+        break;
+      }
+      case "round": {
+        // เริ่มรอบใหม่: ปิดที่กั้นทุกอัน ล้างตารางเส้นชัย ส่งทุกคนกลับจุดเริ่ม
+        await this.ctx.storage.put("gates", []);
+        await this.ctx.storage.delete("fin");
+        for (const s of this.players()) {
+          const a = s.deserializeAttachment();
+          a.c = 0; a.fin = false; a.rank = 0;
+          s.serializeAttachment(a);
+        }
+        this.broadcast(null, { t: "round", g: await this.gates() });
+        break;
+      }
+      case "clearvotes": {
+        const all = await this.ctx.storage.list({ prefix: "v:" });
+        await this.ctx.storage.delete([...all.keys()]);
+        break;
+      }
     }
+    ws.send(JSON.stringify(await this.adminState()));
   }
 
+  // ---------- ข้อความจากผู้เล่น ----------
   async webSocketMessage(ws, raw) {
     if (typeof raw !== "string" || raw.length > 1000) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     const a = ws.deserializeAttachment();
     if (!a) return;
+
+    if (m.t === "admin") {
+      if (!sameKey(String(m.key || ""), this.env.ADMIN_KEY)) {
+        ws.send(JSON.stringify({ t: "denied" }));
+        ws.close(1008, "denied");
+        return;
+      }
+      a.admin = true; a.joined = false;
+      ws.serializeAttachment(a);
+      ws.send(JSON.stringify(await this.adminState()));
+      return;
+    }
+    if (a.admin) return this.adminMessage(ws, m);
 
     if (m.t === "hello") {
       a.name = cleanName(m.name);
@@ -113,10 +209,12 @@ export class Room extends DurableObject {
       ws.send(JSON.stringify({
         t: "welcome",
         id: a.id,
-        players: this.others(ws).map((s) => pub(s.deserializeAttachment())),
+        players: this.players(ws).map((s) => pub(s.deserializeAttachment())),
         fin: fin.map((f) => ({ name: f.name, look: f.look })),
+        gates: await this.gates(),
       }));
       if (first) this.broadcast(ws, { t: "join", p: pub(a) });
+      this.pushAdmin();
       return;
     }
     if (!a.joined) return;
@@ -127,12 +225,13 @@ export class Room extends DurableObject {
         a.f = m.f === -1 ? -1 : 1;
         a.w = !!m.w;
         ws.serializeAttachment(a);
-        this.broadcast(ws, { t: "m", id: a.id, x: a.x, f: a.f, w: a.w });
+        this.queueMove(a);
         break;
       case "p":
         a.c = num(m.c, 0, 50, a.c);
         ws.serializeAttachment(a);
         this.broadcast(ws, { t: "p", id: a.id, c: a.c });
+        this.pushAdmin();
         break;
       case "e":
         if (EMOTES.includes(m.e)) this.broadcast(ws, { t: "e", id: a.id, e: m.e });
@@ -157,25 +256,26 @@ export class Room extends DurableObject {
         break;
       }
       case "reset":
-        a.c = 0;
-        a.fin = false;
+        a.c = 0; a.fin = false; a.rank = 0;
         ws.serializeAttachment(a);
         this.broadcast(ws, { t: "p", id: a.id, c: 0 });
+        this.pushAdmin();
         break;
       case "fin": {
         const fin = (await this.ctx.storage.get("fin")) || [];
         let rank = fin.findIndex((f) => f.id === a.id) + 1;
         if (!rank) {
           fin.push({ id: a.id, name: a.name, look: a.look });
-          if (fin.length > 100) fin.shift();
+          if (fin.length > 200) fin.shift();
           rank = fin.length;
           await this.ctx.storage.put("fin", fin);
         }
-        a.fin = true;
+        a.fin = true; a.rank = rank;
         ws.serializeAttachment(a);
         const msg = { t: "fin", id: a.id, name: a.name, look: a.look, rank };
         ws.send(JSON.stringify(msg));
         this.broadcast(ws, msg);
+        this.pushAdmin();
         break;
       }
     }
@@ -187,10 +287,11 @@ export class Room extends DurableObject {
     if (a?.joined) {
       a.joined = false;
       try { ws.serializeAttachment(a); } catch {}
+      this.moved.delete(a.id);
       this.broadcast(ws, { t: "leave", id: a.id });
+      this.pushAdmin();
     }
-    // ห้องว่างแล้ว → ล้างตารางเส้นชัย เริ่มรอบใหม่
-    if (this.others(ws).length === 0) await this.ctx.storage.delete("fin");
+    // ตารางเส้นชัยไม่ล้างเองแล้ว — แอดมินกด "เริ่มรอบใหม่" เพื่อล้าง
   }
 
   async webSocketClose(ws) { await this.leave(ws); }

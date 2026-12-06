@@ -4,11 +4,17 @@
 /* ===================== ปรับแต่งเกมตรงนี้ =====================
    คำถามที่ซุ้มอยู่ในไฟล์ questions.js                            */
 const BOOTHS = window.QW_BOOTHS;
-const START_X = 240;   // จุดเกิด
-const FINISH_X = 2350; // เส้นชัย
-const WORLD_W = 2750;  // ความยาวโลก
+const LAYOUT = window.QW_LAYOUT || {};          // ผังโลกอยู่ใน questions.js
+const START_X = LAYOUT.START_X || 240;          // จุดเกิด
+const FINISH_X = LAYOUT.FINISH_X || 4700;       // เส้นชัย
+const WORLD_W = LAYOUT.WORLD_W || 5100;         // ความยาวโลก
+const GATE_OFFSET = LAYOUT.GATE_OFFSET || 175;  // ที่กั้น (แอดมินเปิด) อยู่ก่อนกลางซุ้มกี่พิกเซล
 const SPEED = 260;     // ความเร็วเดิน (พิกเซล/วินาที)
 const GATE_GAP = 46;   // หยุดหน้าซุ้มกี่พิกเซล
+// ช่วงวิ่งแข่งหลังซุ้มสุดท้าย: ความเร็ว = จำนวนแตะต่อวินาที × RACE_PX (แตะพร้อมกันนับได้สูงสุด 3 นิ้ว)
+const RACE_PX = 26, RACE_MAX_RATE = 24, RACE_WINDOW = 0.8;
+// โบนัสลับ: ตอบตรงกับคนส่วนใหญ่ 1 ข้อ = เร็วขึ้น 2%, 2 ข้อ = 5% (ไม่แจ้งผู้เล่น)
+const BONUS = [1, 1.02, 1.05];
 /* ============================================================ */
 
 const COLORS = ["#fff4e0", "#ffb36b", "#ffd966", "#9ccc65", "#4db6ac", "#64b5f6", "#b39ddb", "#f48fb1"];
@@ -47,6 +53,13 @@ let myRank = 0;
 let started = false, quizOpen = false, finishOpen = false, quizIdx = -1, quizLocked = false;
 let camX = 0, t = 0;
 const input = { left: false, right: false, kl: false, kr: false };
+let gatesOpen = [];                 // ที่กั้นหน้าซุ้มแต่ละซุ้ม (true = แอดมินเปิดแล้ว)
+const gateFx = {};                  // i → เวลาที่เริ่มเปิด (ใช้ทำแอนิเมชัน)
+let picks = [];                     // ข้อที่ผู้เล่นเลือกในแต่ละซุ้ม
+let matched = [];                   // ซุ้มไหนตอบตรงกับคนส่วนใหญ่
+let racing = false, raceV = 0, raceGoT = -9;
+const taps = [];                    // เวลาที่แตะในช่วงวิ่งแข่ง
+const speedMult = () => BONUS[Math.min(2, matched.filter(Boolean).length)];
 const particles = [];
 
 /* ---------------- canvas ---------------- */
@@ -65,7 +78,7 @@ resize();
 
 /* ---------------- ภาพกราฟิก (img/ สร้างจาก tools/prepare_art.py) ----------------
    ถ้าโหลดภาพไม่ครบ เกมจะวาดแบบเดิม (รูปทรงง่าย ๆ) แทนอัตโนมัติ                          */
-const ART_V = 2;
+const ART_V = 3;
 const IMG = {};
 let artReady = false;
 const ART_NAMES = ["sky", "hills", "ground", "body", "boots", "booth", "finish", "host-ok", "host-happy", "host-oops",
@@ -76,11 +89,10 @@ Promise.all(ART_NAMES.map((n) => new Promise((res) => {
   im.onerror = () => res(false);
   im.src = `img/${n}.webp?v=${ART_V}`;
 }))).then((ok) => { artReady = ok.every(Boolean); });
-
 // ตำแหน่งในภาพ body.webp (320x284): จุดยืน = (160, 312) รวมรองเท้า · ของแต่งหัว = [กลาง x, กลาง y, กว้าง, หมุน]
 const BODY_S = 0.2375; // หน่วยภาพ → พิกเซลบนจอ (ตัวกว้าง ~76px)
 const ACC_POS = {
-  straw: [148, 30, 290, 0], bandana: [140, 42, 270, 0], sprout: [148, -22, 110, 0],
+  straw: [148, 30, 290, 0], bandana: [150, 100, 340, 0], sprout: [148, -22, 110, 0],
   cap: [165, 26, 270, 0], carrot: [92, 50, 110, -0.3], flower: [150, 22, 255, 0],
 };
 // ลงสีขนตัวละคร: เฉพาะส่วนสีครีมอ่อน (ตา แก้ม ปาก เส้นขอบ คงสีเดิม)
@@ -144,9 +156,14 @@ function tileX(im, scale, par, top) {
 }
 const GROUND_S = 0.38, GROUND_PATH = 225; // แถวพิกเซลของกลางทางเดินในภาพ ground
 const DECOR = [
-  ["tree", 80, 150], ["flowers", 330, 50], ["fence", 450, 55], ["tree", 560, 150], ["scarecrow", 700, 110],
-  ["can", 780, 42], ["flowers", 1190, 50], ["barrow", 1250, 70], ["tree", 1360, 150], ["fence", 1430, 55],
-  ["basket", 1880, 55], ["tree", 1990, 150], ["flowers", 2090, 50], ["flowers", 2560, 50], ["tree", 2640, 150],
+  ["tree", 80, 150], ["flowers", 330, 50], ["fence", 450, 55], ["tree", 560, 150], ["scarecrow", 680, 110],
+  ["flowers", 1190, 50], ["barrow", 1250, 70], ["tree", 1340, 150],
+  // ช่วงวิ่งแข่ง
+  ["basket", 1880, 55], ["tree", 1990, 150], ["flowers", 2090, 50], ["can", 2250, 42], ["tree", 2400, 150],
+  ["fence", 2550, 55], ["scarecrow", 2720, 110], ["flowers", 2850, 50], ["tree", 2980, 150], ["barrow", 3150, 70],
+  ["flowers", 3300, 50], ["tree", 3430, 150], ["fence", 3600, 55], ["basket", 3760, 55], ["tree", 3900, 150],
+  ["scarecrow", 4060, 110], ["flowers", 4200, 50], ["can", 4330, 42], ["tree", 4450, 150], ["flowers", 4950, 50],
+  ["tree", 5040, 150],
 ];
 function drawSceneArt() {
   const PY = GY + 20; // เส้นที่ตัวละครยืน
@@ -186,6 +203,49 @@ function drawFinishArt(sx) {
   c.drawImage(im, sx - w / 2, y0, w, h);
   c.fillStyle = "#fff"; c.font = `600 22px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
   c.fillText("🏁 เส้นชัย", sx, y0 + h * 0.19);
+}
+
+// ที่กั้นหน้าซุ้ม: ปิดไว้จนกว่าแอดมินจะกดเปิดในห้องควบคุม (admin.html)
+const gateX = (i) => BOOTHS[i].x - GATE_OFFSET;
+function drawGate(i, sx) {
+  let k = 0; // 0 = ปิด → 1 = เปิดหมด (ลอยขึ้นแล้วจางหาย)
+  if (gatesOpen[i]) {
+    if (gateFx[i] === undefined) return;
+    k = clamp((t - gateFx[i]) / 0.9, 0, 1);
+    if (k >= 1) return;
+  }
+  const e = k * k, PY = GY + 20;
+  c.save();
+  c.globalAlpha = 1 - e;
+  c.translate(sx, PY - 4 - e * 90);
+  c.rotate(e * 0.35);
+  const h = 88;
+  if (artReady) {
+    const im = IMG.fence, w = h * im.width / im.height;
+    c.drawImage(im, -w / 2, -h, w, h);
+  } else {
+    c.fillStyle = "#a47a55";
+    c.fillRect(-48, -h, 10, h); c.fillRect(38, -h, 10, h);
+  }
+  // ไม้คานลายขาว-แดง 2 แผ่น
+  const bw = 140;
+  for (const by of [-h * 0.66, -h * 0.34]) {
+    c.save(); rr(c, -bw / 2, by, bw, 16, 6); c.clip();
+    c.fillStyle = "#fff"; c.fillRect(-bw / 2, by, bw, 16);
+    c.fillStyle = "#e4572e";
+    for (let x = -bw / 2 - 16; x < bw / 2; x += 22) { c.beginPath(); c.moveTo(x, by + 16); c.lineTo(x + 11, by + 16); c.lineTo(x + 27, by); c.lineTo(x + 16, by); c.closePath(); c.fill(); }
+    c.restore();
+    c.strokeStyle = "rgba(90,50,30,.5)"; c.lineWidth = 1.5; rr(c, -bw / 2, by, bw, 16, 6); c.stroke();
+  }
+  // ป้ายรอ (แกว่งนิด ๆ) เยื้องขวา ไม่ให้ทับป้ายชื่อคนที่ยืนรอ
+  c.save(); c.translate(34, -h - 4); c.rotate(Math.sin(t * 2) * 0.05);
+  c.font = `600 14px ${FONT}`;
+  const label = "⏳ รอทีมงานเปิดนะ", lw = c.measureText(label).width + 22;
+  c.fillStyle = "#fff8ec"; c.strokeStyle = "#e4572e"; c.lineWidth = 2.5;
+  rr(c, -lw / 2, -28, lw, 28, 10); c.fill(); c.stroke();
+  c.fillStyle = "#b2401c"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(label, 0, -13);
+  c.restore();
+  c.restore();
 }
 
 /* ---------------- วาดตัวละคร ---------------- */
@@ -405,8 +465,8 @@ function drawFinish(sx) {
 }
 
 function drawMiniMap() {
-  const w = Math.min(380, W - 32), x0 = (W - w) / 2, y0 = H < 560 ? 54 : 60;
-  if (W < 520) return; // จอแคบเกินไป ไม่แสดง
+  if (W < 520 && !racing) return; // จอแคบ: แสดงเฉพาะตอนวิ่งแข่ง
+  const w = Math.min(380, W - 48), x0 = (W - w) / 2, y0 = H < 560 ? 54 : 60;
   c.fillStyle = "rgba(255,248,236,.85)"; rr(c, x0 - 10, y0 - 12, w + 20, 24, 12); c.fill();
   c.strokeStyle = "#e3cfae"; c.lineWidth = 4; c.lineCap = "round";
   c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + w, y0); c.stroke();
@@ -429,22 +489,43 @@ function burst(wx, wy, n = 40) {
 }
 
 /* ---------------- อัปเดตและวาด ---------------- */
-let lastSend = 0, sent = { x: -1, f: 0, w: null };
+let lastSend = 0, sent = { x: -1, f: 0, w: null }, gateToastT = -9;
 function update(dt) {
   t += dt;
   const blocked = !started || quizOpen || finishOpen;
-  const dir = blocked ? 0 : (input.left || input.kl ? -1 : 0) + (input.right || input.kr ? 1 : 0);
-  me.w = dir !== 0;
-  if (dir) me.f = dir;
-  let nx = me.x + dir * SPEED * dt;
-  const gate = BOOTHS[me.c];
-  if (gate && nx >= gate.x - GATE_GAP) {
-    nx = gate.x - GATE_GAP;
-    if (dir > 0 && !quizOpen) openQuiz(me.c);
+  let nx;
+  if (racing) {
+    // วิ่งแข่ง: ยิ่งแตะถี่ (และหลายนิ้วพร้อมกัน สูงสุด 3) ยิ่งเร็ว
+    while (taps.length && t - taps[0] > RACE_WINDOW) taps.shift();
+    const rate = Math.min(RACE_MAX_RATE, taps.length / RACE_WINDOW);
+    const target = blocked ? 0 : rate * RACE_PX * speedMult();
+    raceV += (target - raceV) * Math.min(1, dt * (target > raceV ? 8 : 3));
+    if (raceV < 3) raceV = 0;
+    me.w = raceV > 12;
+    if (me.w) me.f = 1;
+    nx = me.x + raceV * dt;
+  } else {
+    const dir = blocked ? 0 : (input.left || input.kl ? -1 : 0) + (input.right || input.kr ? 1 : 0);
+    me.w = dir !== 0;
+    if (dir) me.f = dir;
+    nx = me.x + dir * SPEED * speedMult() * dt;
+    const booth = BOOTHS[me.c];
+    if (booth && !gatesOpen[me.c] && dir > 0) {
+      // ที่กั้นยังปิดอยู่ → เดินผ่านไม่ได้
+      const stop = gateX(me.c) - 66;
+      if (nx > stop) {
+        nx = Math.max(me.x, Math.min(nx, stop));
+        if (t - gateToastT > 4) { gateToastT = t; toast("ยังไปต่อไม่ได้ รอทีมงานเปิดที่กั้นแป๊บนึงนะ ⏳"); }
+      }
+    }
+    if (booth && nx >= booth.x - GATE_GAP) {
+      nx = booth.x - GATE_GAP;
+      if (dir > 0 && !quizOpen) openQuiz(me.c);
+    }
   }
   me.x = clamp(nx, 40, WORLD_W - 40);
   if (!me.fin && me.x >= FINISH_X) reachFinish();
-  me.phase += dt * (me.w ? 11 : 3);
+  me.phase += dt * (me.w ? (racing ? 7 + raceV / 30 : 11) : 3);
   if (me.emoteT > 0) me.emoteT -= dt;
 
   for (const o of others.values()) {
@@ -452,6 +533,7 @@ function update(dt) {
     const walking = o.w || Math.abs(o.tx - o.rx) > 2;
     o.phase += dt * (walking ? 11 : 3);
     o.walking = walking;
+    o.dx += ((walking ? 0 : o.idleDx) - o.dx) * Math.min(1, dt * (walking ? 6 : 1.5));
     if (o.emoteT > 0) o.emoteT -= dt;
   }
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -485,14 +567,18 @@ function render() {
     BOOTHS.forEach((b, i) => { if (vis(b.x)) drawBooth(b, i, b.x - camX, i < me.c); });
     if (vis(FINISH_X)) drawFinish(FINISH_X - camX);
   }
+  BOOTHS.forEach((b, i) => { if (vis(gateX(i))) drawGate(i, gateX(i) - camX); });
   const TAG = artReady ? GY - 78 : GY - 52, EMO = TAG - 50;
 
   const total = BOOTHS.length;
-  for (const o of others.values()) {
-    const sx = o.rx - camX; if (sx < -60 || sx > W + 60) continue;
-    drawChar(c, sx, GY + 20, o.look, o.f, o.phase, o.walking, t, o.seed);
-    drawTag(sx, TAG, o.name, false, o.c, total);
-    if (o.emoteT > 0) drawEmote(sx, EMO, o.emote, o.emoteT);
+  const seen = [];
+  for (const o of others.values()) { const sx = o.rx + o.dx - camX; if (sx > -60 && sx < W + 60) seen.push([sx, o]); }
+  seen.sort((a, b) => a[1].dy - b[1].dy); // แถวหลังวาดก่อน
+  const crowded = seen.length > 10;       // คนเยอะ: ซ่อนป้ายชื่อคนอื่น (เหลือแต่ของเรา) จะได้ไม่รก
+  for (const [sx, o] of seen) {
+    drawChar(c, sx, GY + 20 + o.dy, o.look, o.f, o.phase, o.walking, t, o.seed);
+    if (!crowded) drawTag(sx, TAG + o.dy, o.name, false, o.c, total);
+    if (o.emoteT > 0) drawEmote(sx, EMO + o.dy, o.emote, o.emoteT);
   }
   if (started) {
     const sx = me.x - camX;
@@ -505,6 +591,16 @@ function render() {
     c.fillStyle = p.col; c.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); c.restore();
   }
   if (started) drawMiniMap();
+  // ป้าย "วิ่ง!" ตอนเริ่มช่วงวิ่งแข่ง
+  const gt = t - raceGoT;
+  if (gt >= 0 && gt < 1.6) {
+    const a = gt < 1.1 ? 1 : 1 - (gt - 1.1) / 0.5, sc = 0.6 + Math.min(1, gt * 5) * 0.4;
+    c.save(); c.globalAlpha = a; c.translate(W / 2, H * 0.36); c.scale(sc, sc);
+    c.font = `600 ${Math.min(64, W / 7)}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.lineWidth = 10; c.strokeStyle = "#fff"; c.strokeText("วิ่งเลย! 🏃", 0, 0);
+    c.fillStyle = "#e8701f"; c.fillText("วิ่งเลย! 🏃", 0, 0);
+    c.restore();
+  }
 }
 
 let last = performance.now();
@@ -625,7 +721,30 @@ function passBooth() {
   send({ t: "p", c: me.c });
   closeQuiz(); updateHud();
   if (me.c < BOOTHS.length) toast(`ผ่านซุ้มที่ ${me.c} แล้ว! เดินต่อไปอีกนิด →`);
-  else toast("ผ่านครบทุกซุ้มแล้ว! ไปเส้นชัยกัน 🏁");
+  else if (!me.fin) {
+    setRace(true);
+    toast("🏁 ช่วงวิ่งแข่ง! แตะปุ่มรัว ๆ ไปให้ถึงเส้นชัยก่อนใคร");
+    refreshBonus();
+  }
+}
+// เทียบกับผลโหวตล่าสุดของทั้งห้อง (ตอนตอบอาจยังมีคนตอบน้อย)
+const isMajority = (cnt, k) => { const mx = Math.max(...cnt); return mx > 0 && cnt[k] === mx; };
+async function refreshBonus() {
+  try {
+    const r = await fetch(`${SERVER.replace(/^ws/, "http")}/votes?room=${encodeURIComponent(ROOM)}`, { cache: "no-store" });
+    const all = await r.json();
+    BOOTHS.forEach((b, i) => {
+      const cnt = all[window.QW_boothKey(b)];
+      if (isPoll(b) && picks[i] !== undefined && Array.isArray(cnt)) matched[i] = isMajority(cnt, picks[i]);
+    });
+  } catch {}
+}
+function setRace(on) {
+  racing = on; raceV = 0; taps.length = 0;
+  input.left = input.right = input.kl = input.kr = false;
+  $("controls").classList.toggle("race", on);
+  $("tapBtn").classList.toggle("hidden", !on);
+  if (on) raceGoT = t;
 }
 function vote(k) {
   if (quizLocked) return;
@@ -643,6 +762,7 @@ function vote(k) {
   $("qLater").classList.add("hidden");
   $("qNext").classList.remove("hidden");
   const key = window.QW_boothKey(b);
+  picks[quizIdx] = k;
   pendingVote = { key, k, idx: quizIdx, timer: setTimeout(() => showVotes(null), 3500) };
   if (!send({ t: "vote", k: key, n: b.choices.length, c: k })) showVotes(null);
 }
@@ -650,6 +770,7 @@ function showVotes(counts) {
   const pv = pendingVote;
   if (!pv) return;
   clearTimeout(pv.timer); pendingVote = null;
+  if (counts) matched[pv.idx] = isMajority(counts, pv.k);
   if (!quizOpen || quizIdx !== pv.idx) return;
   const msg = $("qMsg");
   if (!counts) {
@@ -695,6 +816,7 @@ $("qLater").onclick = () => { closeQuiz(); me.x -= 70; me.f = -1; };
 /* ---------------- เส้นชัย ---------------- */
 function reachFinish() {
   me.fin = true; myRank = 0;
+  setRace(false);
   burst(FINISH_X, GY - 160, 70);
   input.left = input.right = input.kl = input.kr = false;
   if (!send({ t: "fin" })) $("rankText").textContent = "เก่งมาก! (ตอนนี้ออฟไลน์อยู่ เลยนับลำดับไม่ได้)";
@@ -712,12 +834,15 @@ function renderFinList() {
   });
 }
 $("keepBtn").onclick = () => { finishOpen = false; $("finish").classList.add("hidden"); };
-$("againBtn").onclick = () => {
+function resetRun(msg) {
+  closeQuiz(); quizLocked = false;
   finishOpen = false; $("finish").classList.add("hidden");
   me.x = START_X; me.f = 1; me.c = 0; me.fin = false; myRank = 0;
-  camX = 0; send({ t: "reset" }); updateHud();
-  toast("เริ่มใหม่อีกรอบ สู้ ๆ!");
-};
+  picks = []; matched = []; setRace(false);
+  camX = 0; updateHud();
+  toast(msg);
+}
+$("againBtn").onclick = () => { send({ t: "reset" }); resetRun("เริ่มใหม่อีกรอบ สู้ ๆ!"); };
 
 /* ---------------- HUD / toast ---------------- */
 function updateHud() {
@@ -734,13 +859,6 @@ function toast(msg) {
   setTimeout(() => el.classList.add("out"), 2600);
   setTimeout(() => el.remove(), 3100);
 }
-$("shareBtn").onclick = async () => {
-  const url = location.origin + location.pathname + (ROOM !== "main" ? "?room=" + ROOM : "");
-  try {
-    if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ title: "เดินตอบคำถาม", text: "มาเล่นด้วยกัน!", url }); return; }
-    await navigator.clipboard.writeText(url); toast("คัดลอกลิงก์แล้ว ส่งให้เพื่อนได้เลย!");
-  } catch { prompt("คัดลอกลิงก์นี้ส่งให้เพื่อน", url); }
-};
 
 /* ---------------- เครือข่าย ---------------- */
 let ws = null, netState = "connecting", retry = 0, pingTimer = null;
@@ -749,7 +867,11 @@ function send(o) {
   return false;
 }
 function addOther(p) {
+  // ตอนยืนนิ่ง เลื่อนตำแหน่งที่วาดไปข้างหลังนิดหน่อย (คงที่ต่อคน) ให้คนที่รอจุดเดียวกันเรียงเป็นแถว ไม่ทับเป็นตัวเดียว
+  // ตอนเดิน/วิ่งจะกลับมาอยู่ตำแหน่งจริง (ลำดับการแข่งจึงไม่เพี้ยน)
+  let h = 0; for (const ch of String(p.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   others.set(p.id, { id: p.id, name: p.name, look: p.look, tx: p.x, rx: p.x, f: p.f || 1, w: !!p.w, c: p.c || 0,
+    idleDx: -(h % 150), dx: 0, dy: ((h >> 8) % 15) - 9,
     phase: Math.random() * 6, walking: false, emote: null, emoteT: 0, seed: Math.random() * 4 });
 }
 function connect() {
@@ -779,22 +901,46 @@ function reconnect() {
   retry++;
   setTimeout(connect, Math.min(10000, 800 * 2 ** Math.min(retry, 4)));
 }
+// คนเยอะ ๆ ข้อความแจ้งเตือนจะรัว → จำกัดความถี่ตามหัวข้อ
+const toastAt = {};
+function toastSome(kind, msg, gap = 2.5) {
+  if (t - (toastAt[kind] ?? -99) < gap) return;
+  toastAt[kind] = t; toast(msg);
+}
+function setGates(g, animate) {
+  const prev = gatesOpen;
+  gatesOpen = BOOTHS.map((_, i) => !!(g && g[i]));
+  gatesOpen.forEach((open, i) => {
+    if (!open) { delete gateFx[i]; return; }
+    if (prev[i] || !animate) return;
+    gateFx[i] = t;
+    burst(gateX(i), GY - 70, 40);
+    if (started && me.c === i) toast(`🚀 ที่กั้นซุ้มที่ ${i + 1} เปิดแล้ว! ไปกันเลย`);
+  });
+}
 function onMsg(m) {
   switch (m.t) {
     case "welcome":
       me.id = m.id; others.clear();
       for (const p of m.players) addOther(p);
       finishers = m.fin || [];
+      setGates(m.gates, false);
       netState = "online"; updateHud();
       break;
     case "join":
-      addOther(m.p); updateHud(); toast(`${m.p.name} เข้ามาเล่นแล้ว 👋`);
+      addOther(m.p); updateHud(); toastSome("join", `${m.p.name} เข้ามาเล่นแล้ว 👋`);
       break;
     case "leave": {
       const o = others.get(m.id);
-      if (o) { others.delete(m.id); updateHud(); toast(`${o.name} ออกไปแล้ว`); }
+      if (o) { others.delete(m.id); updateHud(); toastSome("leave", `${o.name} ออกไปแล้ว`, 5); }
       break;
     }
+    case "s": // ตำแหน่งของทุกคนที่ขยับ (เซิร์ฟเวอร์รวมส่งทุก 0.1 วินาที)
+      for (const [id, x, f, w] of m.p) {
+        const o = id !== me.id && others.get(id);
+        if (o) { o.tx = x; o.f = f; o.w = !!w; }
+      }
+      break;
     case "m": {
       const o = others.get(m.id);
       if (o) { o.tx = m.x; o.f = m.f; o.w = m.w; }
@@ -802,9 +948,19 @@ function onMsg(m) {
     }
     case "p": {
       const o = others.get(m.id);
-      if (o) { if (m.c > o.c) toast(`${o.name} ผ่านซุ้มที่ ${m.c} แล้ว ⭐`); o.c = m.c; }
+      if (o) { if (m.c > o.c && others.size < 10) toastSome("p", `${o.name} ผ่านซุ้มที่ ${m.c} แล้ว ⭐`); o.c = m.c; }
       break;
     }
+    case "gates":
+      setGates(m.g, true);
+      break;
+    case "round":
+      setGates(m.g, false);
+      finishers = [];
+      for (const o of others.values()) o.c = 0;
+      if (started) resetRun("🔄 เริ่มรอบใหม่แล้ว! กลับไปที่จุดเริ่มต้น");
+      else { me.x = START_X; me.c = 0; me.fin = false; }
+      break;
     case "e": {
       const o = others.get(m.id);
       if (o) { o.emote = m.e; o.emoteT = 2.2; }
@@ -817,7 +973,7 @@ function onMsg(m) {
         $("rankText").textContent = m.rank === 1 ? "คุณมาถึงเป็นคนแรกเลย! 🥇" : `คุณมาถึงเป็นคนที่ ${m.rank} 🎊`;
         renderFinList();
       } else {
-        toast(`🎉 ${m.name} ถึงเส้นชัยเป็นคนที่ ${m.rank}!`);
+        if (m.rank <= 3) toast(`🎉 ${m.name} ถึงเส้นชัยเป็นคนที่ ${m.rank}!`);
         if (finishOpen) renderFinList();
       }
       break;
@@ -847,6 +1003,10 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (finishOpen) { if (e.key === "Escape" || e.key === "Enter") $("keepBtn").click(); return; }
+  if (racing) {
+    if (["ArrowRight", "d", "D", " ", "ArrowUp"].includes(e.key)) { e.preventDefault(); if (!e.repeat) addTaps(1); }
+    return;
+  }
   if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { input.kl = true; e.preventDefault(); }
   if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { input.kr = true; e.preventDefault(); }
   if (e.key === "1") emote("wave");
@@ -867,6 +1027,23 @@ function holdButton(el, key) {
   el.addEventListener("lostpointercapture", off);
   el.addEventListener("contextmenu", (e) => e.preventDefault());
 }
+// ปุ่มแตะรัว ๆ ช่วงวิ่งแข่ง: นับทุกนิ้วที่แตะ แต่พร้อมกันได้ไม่เกิน 3 นิ้ว
+const tapBtn = $("tapBtn");
+let tapHitT = 0;
+function addTaps(n) {
+  if (!racing || n <= 0 || quizOpen || finishOpen) return;
+  for (let i = 0; i < n; i++) taps.push(t);
+  if (taps.length > 60) taps.splice(0, taps.length - 60);
+  tapBtn.classList.add("hit");
+  clearTimeout(tapHitT); tapHitT = setTimeout(() => tapBtn.classList.remove("hit"), 70);
+}
+tapBtn.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  const before = e.touches.length - e.changedTouches.length;
+  addTaps(Math.min(e.changedTouches.length, 3 - before));
+}, { passive: false });
+tapBtn.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") { e.preventDefault(); addTaps(1); } });
+tapBtn.addEventListener("contextmenu", (e) => e.preventDefault());
 holdButton($("btnLeft"), "left");
 holdButton($("btnRight"), "right");
 document.querySelectorAll(".emote").forEach((b) => (b.onclick = () => emote(b.dataset.e)));

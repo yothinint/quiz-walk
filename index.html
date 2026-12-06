@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -18,7 +18,6 @@
   <div class="pill" id="stars">⭐ 0/2</div>
   <div class="hud-right">
     <div class="pill" id="net"><span class="dot"></span><span id="netText">กำลังเชื่อมต่อ…</span></div>
-    <button class="pill btn" id="shareBtn">🔗 ชวนเพื่อน</button>
   </div>
 </div>
 
@@ -30,6 +29,7 @@
     <button class="emote" data-e="haha" title="ขำ (3)">😂</button>
   </div>
   <button class="pad" id="btnRight" aria-label="เดินขวา">▶</button>
+  <button class="tap hidden" id="tapBtn">👆 แตะรัว ๆ !<small>วิ่งไปเส้นชัยให้เร็วที่สุด</small></button>
 </div>
 
 <div id="toasts"></div>
@@ -80,7 +80,7 @@
   </div>
 </div>
 
-<script src="questions.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="questions.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

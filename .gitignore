@@ -2,3 +2,5 @@ node_modules/
 .wrangler/
 .DS_Store
 assets/
+.dev.vars
+.admin-key

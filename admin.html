@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ห้องควบคุม · เดินตอบคำถาม</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --cream: #fff8ec; --ink: #4a3626; --soft: #8a7360; --line: #ecdcc4; --accent: #ff8a3d; --accent-d: #e8701f;
+    --teal: #2a9d8f; --teal-d: #1d6f66; --red: #d9534f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: "Mitr", system-ui, sans-serif; color: var(--ink);
+    background: linear-gradient(#bfe6e1, #fff1d6 55%, #d6ecc2); padding: 20px 16px 48px; }
+  main { max-width: 760px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 26px; color: var(--accent-d); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; background: var(--cream); border: 2px solid var(--line);
+    border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #bbb; }
+  .on .dot { background: #4caf50; }
+  .card { background: var(--cream); border: 3px solid var(--line); border-radius: 22px; padding: 16px 18px; margin-bottom: 14px;
+    box-shadow: 0 6px 0 rgba(120, 90, 60, .12); }
+  h2 { margin: 0 0 10px; font-size: 19px; }
+  .muted { color: var(--soft); font-size: 14px; }
+  input { font: inherit; font-size: 17px; padding: 10px 14px; border-radius: 14px; border: 2px solid var(--line); width: 100%; background: #fff; color: var(--ink); }
+  input:focus { outline: none; border-color: var(--accent); }
+  button { font-family: inherit; cursor: pointer; border: 0; border-radius: 14px; font-size: 16px; padding: 10px 16px; }
+  .primary { background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 4px 0 var(--accent-d); }
+  .primary:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-d); }
+  .ghost { background: #fff; border: 2px solid var(--line); color: var(--ink); }
+  .danger { background: #fff; border: 2px solid #f0c2c0; color: var(--red); }
+  .err { color: var(--red); min-height: 22px; margin: 8px 0 0; font-size: 14px; }
+  .gate { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: #fff; border: 2px solid var(--line); margin-top: 8px; }
+  .gate .info { flex: 1; }
+  .gate b { font-size: 17px; }
+  .gate .st { font-size: 14px; }
+  .gate.open { border-color: #9fd6a2; background: #f1fbf0; }
+  .gate button { min-width: 150px; font-weight: 600; }
+  .gate .openBtn { background: var(--teal); color: #fff; box-shadow: 0 4px 0 var(--teal-d); }
+  .gate .openBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--teal-d); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .stat { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 8px 10px; text-align: center; }
+  .stat .n { font-size: 26px; font-weight: 600; color: var(--accent-d); line-height: 1.2; }
+  .stat .l { font-size: 13px; color: var(--soft); }
+  ol.rank { margin: 0; padding: 0 0 0 4px; list-style: none; counter-reset: r; max-height: 360px; overflow-y: auto; }
+  ol.rank li { counter-increment: r; display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px dashed var(--line); }
+  ol.rank li::before { content: counter(r); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    background: #f3e7d3; font-weight: 600; font-size: 14px; }
+  ol.rank li:nth-child(1)::before { content: "🥇"; background: none; font-size: 22px; }
+  ol.rank li:nth-child(2)::before { content: "🥈"; background: none; font-size: 22px; }
+  ol.rank li:nth-child(3)::before { content: "🥉"; background: none; font-size: 22px; }
+  .sw { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(0,0,0,.15); flex: none; }
+  .track { position: relative; height: 54px; background: linear-gradient(#e9d3a8, #d9b98a); border-radius: 12px; margin: 6px 0 4px; }
+  .track .m { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(74, 54, 38, .35); }
+  .track .m span { position: absolute; top: -18px; left: -14px; font-size: 11px; color: var(--soft); white-space: nowrap; }
+  .track .p { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #4a3626; transform: translate(-50%, 0); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 5px 4px; border-bottom: 1px dashed var(--line); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .hidden { display: none !important; }
+  a { color: var(--accent-d); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ห้องควบคุมแอดมิน</h1>
+    <div class="row">
+      <span class="pill">ห้อง <b id="roomName">main</b></span>
+      <span class="pill" id="conn"><span class="dot"></span><span id="connText">ยังไม่เชื่อมต่อ</span></span>
+    </div>
+  </header>
+
+  <section class="card" id="login">
+    <h2>🔐 ใส่รหัสผ่านแอดมิน</h2>
+    <div class="row" style="flex-wrap:nowrap">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="รหัสผ่าน">
+      <button class="primary" id="loginBtn">เข้า</button>
+    </div>
+    <p class="err" id="loginErr"></p>
+  </section>
+
+  <div id="panel" class="hidden">
+    <section class="card">
+      <h2>🚧 ที่กั้นหน้าซุ้ม</h2>
+      <p class="muted" style="margin:0">ผู้เล่นจะเดินไปตอบคำถามที่ซุ้มไม่ได้จนกว่าจะกด "เปิดทาง" · กดแล้วผู้เล่นทุกคนเห็นที่กั้นหายไปทันที</p>
+      <div id="gates"></div>
+    </section>
+
+    <section class="card">
+      <h2>👥 ผู้เล่นตอนนี้</h2>
+      <div class="stats" id="stats"></div>
+      <div class="track" id="track"></div>
+      <p class="muted" style="margin:0">จุดสีบนแถบ = ตำแหน่งผู้เล่นแต่ละคน (อัปเดตทุก 2 วินาที)</p>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">🏁 ลำดับเข้าเส้นชัย</h2>
+        <button class="ghost" id="copyBtn">คัดลอกรายชื่อ</button>
+      </div>
+      <p class="muted" id="finEmpty">ยังไม่มีใครถึงเส้นชัย</p>
+      <ol class="rank" id="fin"></ol>
+    </section>
+
+    <section class="card">
+      <h2>⚙️ จัดการรอบ</h2>
+      <div class="row">
+        <button class="danger" id="roundBtn">เริ่มรอบใหม่</button>
+        <button class="danger" id="votesBtn">ล้างผลโหวต</button>
+        <a href="results.html" id="resultsLink" target="_blank">ดูผลโหวต ↗</a>
+        <a href="./" id="gameLink" target="_blank">เปิดเกม ↗</a>
+        <button class="ghost" id="logoutBtn" style="margin-left:auto">ออกจากระบบ</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0">"เริ่มรอบใหม่" = ปิดที่กั้นทุกอัน ล้างลำดับเส้นชัย และส่งผู้เล่นทุกคนกลับจุดเริ่ม (ผลโหวตยังอยู่)</p>
+    </section>
+  </div>
+</main>
+<script src="questions.js?v=7"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const ROOM = (params.get("room") || "main").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "main";
+  const BOOTHS = window.QW_BOOTHS, L = window.QW_LAYOUT;
+  const q = ROOM !== "main" ? "?room=" + ROOM : "";
+  $("roomName").textContent = ROOM;
+  $("resultsLink").href = "results.html" + q;
+  $("gameLink").href = "./" + q;
+
+  let key = "";
+  try { key = localStorage.getItem("qw-admin-key") || ""; } catch {}
+  let ws = null, state = null, poll = null, retry = 0, authed = false;
+
+  function setConn(on, text) {
+    $("conn").className = "pill" + (on ? " on" : "");
+    $("connText").textContent = text;
+  }
+  function connect() {
+    if (!key) return;
+    setConn(false, "กำลังเชื่อมต่อ…");
+    ws = new WebSocket(`${window.QW_SERVER}/ws?room=${encodeURIComponent(ROOM)}&admin=1`);
+    const sock = ws;
+    sock.onopen = () => { retry = 0; sock.send(JSON.stringify({ t: "admin", key })); };
+    sock.onmessage = (e) => {
+      if (e.data === "pong") return;
+      const m = JSON.parse(e.data);
+      if (m.t === "denied") {
+        authed = false; key = "";
+        try { localStorage.removeItem("qw-admin-key"); } catch {}
+        $("loginErr").textContent = "รหัสผ่านไม่ถูกต้อง ลองใหม่อีกครั้ง";
+        showLogin(true);
+      } else if (m.t === "state") {
+        if (!authed) { authed = true; try { localStorage.setItem("qw-admin-key", key); } catch {} showLogin(false); }
+        state = m; render();
+      }
+    };
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      clearInterval(poll);
+      if (!key) return setConn(false, "ยังไม่เชื่อมต่อ");
+      setConn(false, "หลุด กำลังต่อใหม่…");
+      setTimeout(connect, Math.min(8000, 800 * 2 ** retry++));
+    };
+    clearInterval(poll);
+    poll = setInterval(() => { if (sock.readyState === 1 && authed) sock.send(JSON.stringify({ t: "state" })); }, 2000);
+  }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  function showLogin(on) {
+    $("login").classList.toggle("hidden", !on);
+    $("panel").classList.toggle("hidden", on);
+    if (on) $("pw").focus();
+  }
+
+  const gateX = (i) => BOOTHS[i].x - L.GATE_OFFSET;
+  function stageOf(p) {
+    if (p.rank) return "fin";
+    if (p.c >= BOOTHS.length) return "race";
+    return "b" + p.c;
+  }
+  function render() {
+    setConn(true, `ออนไลน์ ${state.players.length} คน`);
+    // ที่กั้น
+    const gbox = $("gates"); gbox.innerHTML = "";
+    BOOTHS.forEach((b, i) => {
+      const open = state.gates[i];
+      const waiting = state.players.filter((p) => p.c === i && !p.rank && p.x >= gateX(i) - 140).length;
+      const el = document.createElement("div");
+      el.className = "gate" + (open ? " open" : "");
+      el.innerHTML = `<div class="info"><b>ซุ้มที่ ${i + 1}</b><div class="st"></div></div><button></button>`;
+      el.querySelector(".st").textContent = (open ? "✅ เปิดทางแล้ว" : "🔒 ปิดอยู่") + ` · รอหน้าซุ้ม ${waiting} คน`;
+      const bt = el.querySelector("button");
+      bt.className = open ? "ghost" : "openBtn";
+      bt.textContent = open ? "ปิดที่กั้นอีกครั้ง" : "เปิดทาง 🚀";
+      bt.onclick = () => send({ t: "gate", i, open: !open });
+      gbox.appendChild(el);
+    });
+    // สถิติ
+    const st = {}; state.players.forEach((p) => { const s = stageOf(p); st[s] = (st[s] || 0) + 1; });
+    const items = [["ออนไลน์", state.players.length]];
+    BOOTHS.forEach((b, i) => items.push([i === 0 ? "ยังไม่ผ่านซุ้ม 1" : `ผ่านซุ้ม ${i} แล้ว`, st["b" + i] || 0]));
+    items.push(["กำลังวิ่งแข่ง", st.race || 0], ["ถึงเส้นชัย", st.fin || 0]);
+    $("stats").innerHTML = items.map(([l, n]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+    // แถบตำแหน่ง
+    const tr = $("track"); tr.innerHTML = "";
+    const pct = (x) => Math.max(0, Math.min(100, (x / L.WORLD_W) * 100));
+    BOOTHS.forEach((b, i) => {
+      const m = document.createElement("div"); m.className = "m"; m.style.left = pct(b.x) + "%";
+      m.innerHTML = `<span>ซุ้ม ${i + 1}</span>`; tr.appendChild(m);
+    });
+    const f = document.createElement("div"); f.className = "m"; f.style.left = pct(L.FINISH_X) + "%";
+    f.innerHTML = "<span>🏁</span>"; tr.appendChild(f);
+    state.players.forEach((p, k) => {
+      const d = document.createElement("div"); d.className = "p";
+      d.style.left = pct(p.x) + "%"; d.style.top = (6 + (k % 3) * 14) + "px"; d.style.background = p.look?.color || "#fff";
+      d.title = p.name; tr.appendChild(d);
+    });
+    // ลำดับเส้นชัย
+    const ol = $("fin"); ol.innerHTML = "";
+    state.fin.forEach((x) => {
+      const li = document.createElement("li");
+      const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = x.look?.color || "#fff";
+      li.append(sw, document.createTextNode(x.name));
+      ol.appendChild(li);
+    });
+    $("finEmpty").classList.toggle("hidden", state.fin.length > 0);
+  }
+
+  $("loginBtn").onclick = () => {
+    key = $("pw").value.trim();
+    $("loginErr").textContent = "";
+    if (!key) return;
+    try { ws && ws.close(); } catch {}
+    connect();
+  };
+  $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("loginBtn").click(); });
+  $("logoutBtn").onclick = () => {
+    key = ""; authed = false;
+    try { localStorage.removeItem("qw-admin-key"); } catch {}
+    try { ws && ws.close(); } catch {}
+    showLogin(true);
+  };
+  $("roundBtn").onclick = () => {
+    if (confirm("เริ่มรอบใหม่?\n\nที่กั้นทุกอันจะปิด ลำดับเส้นชัยจะถูกล้าง และผู้เล่นทุกคนกลับไปจุดเริ่ม")) send({ t: "round" });
+  };
+  $("votesBtn").onclick = () => {
+    if (confirm("ล้างผลโหวตทั้งหมดของห้องนี้?\n\nลบแล้วกู้คืนไม่ได้")) send({ t: "clearvotes" });
+  };
+  $("copyBtn").onclick = async () => {
+    const txt = (state?.fin || []).map((x, i) => `${i + 1}. ${x.name}`).join("\n") || "(ยังไม่มีใครถึงเส้นชัย)";
+    try { await navigator.clipboard.writeText(txt); $("copyBtn").textContent = "คัดลอกแล้ว ✓"; }
+    catch { prompt("คัดลอกรายชื่อ", txt); }
+    setTimeout(() => ($("copyBtn").textContent = "คัดลอกรายชื่อ"), 1500);
+  };
+
+  if (key) connect(); else showLogin(true);
+})();
+</script>
+</body>
+</html>
