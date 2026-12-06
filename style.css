@@ -70,7 +70,8 @@ h2 { margin: 6px 0 10px; font-size: 26px; font-weight: 600; }
   background: #fff; color: var(--ink); outline: none; user-select: text; -webkit-user-select: text; }
 .field input:focus { border-color: var(--accent); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
-.swatch { width: 36px; height: 36px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); }
+#colorRow { gap: 6px; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); }
 .swatch.sel { box-shadow: 0 0 0 3px var(--ink); }
 .chip { padding: 6px 12px; border-radius: 999px; background: #fff; border: 2px solid var(--line); font-size: 14px; }
 .chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -83,7 +84,7 @@ h2 { margin: 6px 0 10px; font-size: 26px; font-weight: 600; }
 /* ---------- คำถาม ---------- */
 .badge { display: inline-block; background: #ffe2b8; color: var(--accent-dark); border-radius: 999px; padding: 3px 14px; font-size: 14px; font-weight: 500; }
 .host-row { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 6px; }
-#host { width: 110px; height: 100px; flex: none; }
+#host { width: 92px; height: 104px; flex: none; }
 .bubble { position: relative; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 8px 12px; font-size: 15px; max-width: 180px; text-align: left; }
 .bubble::before { content: ""; position: absolute; left: -9px; top: 50%; margin-top: -7px; border: 7px solid transparent; border-right-color: var(--line); border-left: 0; }
 #qText { font-size: 40px; letter-spacing: 1px; }

@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 const MAX_PLAYERS = 40;
 const WORLD_MAX_X = 5000;
 const EMOTES = ["wave", "heart", "haha"];
-const ACCS = ["none", "party", "bow", "crown", "sprout", "horns"];
+const ACCS = ["none", "straw", "bandana", "sprout", "cap", "carrot", "flower", "party", "bow", "crown", "horns"];
 
 export default {
   async fetch(req, env) {

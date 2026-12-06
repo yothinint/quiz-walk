@@ -11,8 +11,9 @@ const SPEED = 260;     // ความเร็วเดิน (พิกเซ�
 const GATE_GAP = 46;   // หยุดหน้าซุ้มกี่พิกเซล
 /* ============================================================ */
 
-const COLORS = ["#ff8a65", "#ffca28", "#66bb6a", "#42a5f5", "#ab47bc", "#ec407a", "#26a69a", "#a1887f"];
-const ACCS = [["none", "ไม่ใส่"], ["party", "หมวกปาร์ตี้"], ["bow", "โบว์"], ["crown", "มงกุฎ"], ["sprout", "ต้นอ่อน"], ["horns", "เขาน้อย"]];
+const COLORS = ["#fff4e0", "#ffb36b", "#ffd966", "#9ccc65", "#4db6ac", "#64b5f6", "#b39ddb", "#f48fb1"];
+const ACCS = [["none", "ไม่ใส่"], ["straw", "หมวกฟาง"], ["bandana", "ผ้าโพกหัว"], ["sprout", "ต้นอ่อน"], ["cap", "หมวกแก๊ป"],
+  ["carrot", "กิ๊บแครอท"], ["flower", "มงกุฎดอกไม้"]];
 const EMOTES = { wave: "👋", heart: "❤️", haha: "😂" };
 const PRAISE = ["เก่งมาก!", "ถูกต้อง! 🎉", "สุดยอดเลย!", "เยี่ยมไปเลย!"];
 const SOFT = ["เกือบแล้ว! ลองอีกทีนะ", "ไม่เป็นไร ลองใหม่ได้เลย", "ใกล้แล้ว ๆ ลองอีกตัวนะ"];
@@ -38,7 +39,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /* ---------------- สถานะ ---------------- */
-const me = { id: null, name: "", look: { color: COLORS[0], acc: "party" }, x: START_X, f: 1, w: false, c: 0, fin: false,
+const me = { id: null, name: "", look: { color: COLORS[0], acc: "straw" }, x: START_X, f: 1, w: false, c: 0, fin: false,
   phase: 0, emote: null, emoteT: 0, seed: Math.random() * 4 };
 const others = new Map();
 let finishers = [];
@@ -61,6 +62,131 @@ function resize() {
 }
 addEventListener("resize", resize);
 resize();
+
+/* ---------------- ภาพกราฟิก (img/ สร้างจาก tools/prepare_art.py) ----------------
+   ถ้าโหลดภาพไม่ครบ เกมจะวาดแบบเดิม (รูปทรงง่าย ๆ) แทนอัตโนมัติ                          */
+const ART_V = 2;
+const IMG = {};
+let artReady = false;
+const ART_NAMES = ["sky", "hills", "ground", "body", "boots", "booth", "finish", "host-ok", "host-happy", "host-oops",
+  "sign", "tree", "scarecrow", "barrow", "fence", "basket", "can", "flowers", ...ACCS.slice(1).map((a) => "acc-" + a[0])];
+Promise.all(ART_NAMES.map((n) => new Promise((res) => {
+  const im = new Image();
+  im.onload = () => { IMG[n] = im; res(true); };
+  im.onerror = () => res(false);
+  im.src = `img/${n}.webp?v=${ART_V}`;
+}))).then((ok) => { artReady = ok.every(Boolean); });
+
+// ตำแหน่งในภาพ body.webp (320x284): จุดยืน = (160, 312) รวมรองเท้า · ของแต่งหัว = [กลาง x, กลาง y, กว้าง, หมุน]
+const BODY_S = 0.2375; // หน่วยภาพ → พิกเซลบนจอ (ตัวกว้าง ~76px)
+const ACC_POS = {
+  straw: [148, 30, 290, 0], bandana: [140, 42, 270, 0], sprout: [148, -22, 110, 0],
+  cap: [165, 26, 270, 0], carrot: [92, 50, 110, -0.3], flower: [150, 22, 255, 0],
+};
+// ลงสีขนตัวละคร: เฉพาะส่วนสีครีมอ่อน (ตา แก้ม ปาก เส้นขอบ คงสีเดิม)
+const tintCache = {};
+function tinted(hex) {
+  if (tintCache[hex]) return tintCache[hex];
+  const im = IMG.body, cv2 = document.createElement("canvas");
+  cv2.width = im.width; cv2.height = im.height;
+  const x2 = cv2.getContext("2d");
+  x2.drawImage(im, 0, 0);
+  try {
+    const d = x2.getImageData(0, 0, cv2.width, cv2.height), px = d.data;
+    const n = parseInt(hex.slice(1), 16), tr = (n >> 16) / 247, tg = ((n >> 8) & 255) / 238, tb = (n & 255) / 226;
+    const sm = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const lum = 0.3 * r + 0.59 * g + 0.11 * b, sat = Math.max(r, g, b) - Math.min(r, g, b);
+      const w = sm(140, 200, lum) * (1 - sm(45, 85, sat));
+      if (w <= 0) continue;
+      px[i] = r + (clamp(r * tr, 0, 255) - r) * w;
+      px[i + 1] = g + (clamp(g * tg, 0, 255) - g) * w;
+      px[i + 2] = b + (clamp(b * tb, 0, 255) - b) * w;
+    }
+    x2.putImageData(d, 0, 0);
+  } catch {}
+  return (tintCache[hex] = cv2);
+}
+function drawCharArt(ctx, x, y, look, f, phase, walking) {
+  const S = BODY_S;
+  const s = walking ? Math.sin(phase) : 0;
+  const bob = walking ? Math.abs(Math.sin(phase)) * 5 : Math.sin(phase * 0.5) * 1.2;
+  const sq = walking ? 1 + Math.sin(phase * 2) * 0.035 : 1 + Math.sin(phase * 0.5) * 0.015;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = "rgba(60,40,20,.18)"; ell(ctx, 0, 0, 28 - bob, 6);
+  ctx.scale(f, 1);
+  // รองเท้า
+  const bw = 150 * S, bh = bw * IMG.boots.height / IMG.boots.width;
+  ctx.save(); ctx.translate((165 - 160) * S + s * 2, 0); ctx.rotate(s * 0.08);
+  ctx.drawImage(IMG.boots, -bw / 2, -bh, bw, bh); ctx.restore();
+  // ตัว + ของแต่งหัว (ยืด-ยุบนิด ๆ ตอนเดิน)
+  ctx.translate(0, -28 * S - bob);
+  ctx.scale(1 / Math.sqrt(sq), sq);
+  ctx.drawImage(tinted(look.color), -160 * S, -284 * S, 320 * S, 284 * S);
+  const a = ACC_POS[look.acc], ai = IMG["acc-" + look.acc];
+  if (a && ai) {
+    const w = a[2] * S, h = w * ai.height / ai.width;
+    ctx.translate((a[0] - 160) * S, (a[1] - 284) * S); ctx.rotate(a[3]);
+    ctx.drawImage(ai, -w / 2, -h / 2, w, h);
+  }
+  ctx.restore();
+}
+
+// วาดภาพซ้ำต่อกันแนวนอน สลับกลับด้านทุกแผ่น ทำให้รอยต่อเนียนเสมอ
+function tileX(im, scale, par, top) {
+  const w = im.width * scale, h = im.height * scale, off = camX * par;
+  for (let k = Math.floor(off / w); k * w - off < W; k++) {
+    const x = Math.round(k * w - off);
+    if (((k % 2) + 2) % 2) { c.save(); c.translate(x + w, top); c.scale(-1, 1); c.drawImage(im, 0, 0, w + 1, h); c.restore(); }
+    else c.drawImage(im, x, top, w + 1, h);
+  }
+}
+const GROUND_S = 0.38, GROUND_PATH = 225; // แถวพิกเซลของกลางทางเดินในภาพ ground
+const DECOR = [
+  ["tree", 80, 150], ["flowers", 330, 50], ["fence", 450, 55], ["tree", 560, 150], ["scarecrow", 700, 110],
+  ["can", 780, 42], ["flowers", 1190, 50], ["barrow", 1250, 70], ["tree", 1360, 150], ["fence", 1430, 55],
+  ["basket", 1880, 55], ["tree", 1990, 150], ["flowers", 2090, 50], ["flowers", 2560, 50], ["tree", 2640, 150],
+];
+function drawSceneArt() {
+  const PY = GY + 20; // เส้นที่ตัวละครยืน
+  c.fillStyle = "#4bb8b0"; c.fillRect(0, 0, W, H);
+  const sky = IMG.sky, ss = Math.max((W + WORLD_W * 0.06) / sky.width, (PY + 40) / sky.height);
+  tileX(sky, ss, 0.06, Math.max(PY + 40 - sky.height * ss, -sky.height * ss * 0.2));
+  const hs = clamp(H / 1450, 0.45, 0.8);
+  tileX(IMG.hills, hs, 0.3, PY - 40 - IMG.hills.height * hs);
+  const gtop = PY - GROUND_PATH * GROUND_S, gh = IMG.ground.height * GROUND_S;
+  c.fillStyle = "#4e321f"; c.fillRect(0, gtop + gh - 2, W, H);
+  tileX(IMG.ground, GROUND_S, 1, gtop);
+  // ของตกแต่งยืนอยู่หลังทางเดิน
+  const back = PY - (GROUND_PATH - 160) * GROUND_S + 4;
+  for (const [n, wx, hgt] of DECOR) {
+    const im = IMG[n], w = hgt * im.width / im.height, sx = wx - camX;
+    if (sx < -w || sx > W + w) continue;
+    c.drawImage(im, sx - w / 2, back - hgt, w, hgt);
+  }
+  const sw = 92, sh = sw * IMG.sign.height / IMG.sign.width, sgx = START_X - 120 - camX;
+  c.drawImage(IMG.sign, sgx - sw / 2, back - sh, sw, sh);
+  c.fillStyle = "#6b4426"; c.font = `600 16px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("เริ่ม", sgx - 2, back - sh * 0.74);
+}
+function drawBoothArt(b, i, sx, done) {
+  const PY = GY + 20, im = IMG.booth, w = 300, h = w * im.height / im.width, x0 = sx - w / 2, y0 = PY - 14 - h;
+  c.drawImage(im, x0, y0, w, h);
+  c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = done ? "#2e7d32" : "#7a4a22"; c.font = `600 ${done ? 22 : 24}px ${FONT}`;
+  c.fillText(done ? `ซุ้มที่ ${i + 1} ✓` : `ซุ้มที่ ${i + 1}`, sx, y0 + h * 0.135);
+  const bx = x0 + w * 0.205, by = y0 + h * 0.865;
+  c.fillStyle = done ? "#b9f6ca" : "#fff";
+  c.font = `600 ${done ? 24 : 28}px ${FONT}`;
+  c.fillText(done ? "✓" : "?", bx, by + (done ? 0 : Math.sin(t * 3) * 2));
+}
+function drawFinishArt(sx) {
+  const PY = GY + 20, im = IMG.finish, w = 330, h = w * im.height / im.width, y0 = PY + 4 - h;
+  c.drawImage(im, sx - w / 2, y0, w, h);
+  c.fillStyle = "#fff"; c.font = `600 22px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillText("🏁 เส้นชัย", sx, y0 + h * 0.19);
+}
 
 /* ---------------- วาดตัวละคร ---------------- */
 function shade(hex, amt) {
@@ -111,6 +237,7 @@ function drawAcc(ctx, acc, f) {
 
 // mood: "ok" | "happy" | "oops"
 function drawChar(ctx, x, y, look, f, phase, walking, tt, seed = 0, mood = "ok") {
+  if (artReady) return drawCharArt(ctx, x, y, look, f, phase, walking);
   const col = look.color;
   const s = walking ? Math.sin(phase) : 0;
   const bob = walking ? -Math.abs(Math.sin(phase)) * 5 : Math.sin(phase * 0.5) * 1.2;
@@ -343,28 +470,35 @@ function update(dt) {
 }
 
 function render() {
-  drawSky();
-  drawHills(0.25, GY - 70, 40, "#bfe5a8", 0.003);
-  drawHills(0.5, GY - 20, 26, "#a6db8a", 0.005);
-  drawGround();
   const vis = (wx, pad = 200) => wx - camX > -pad && wx - camX < W + pad;
-  for (const tx of trees) if (vis(tx)) drawTree(tx - camX);
-  if (vis(START_X - 110)) drawSign(START_X - 110 - camX);
-  BOOTHS.forEach((b, i) => { if (vis(b.x)) drawBooth(b, i, b.x - camX, i < me.c); });
-  if (vis(FINISH_X)) drawFinish(FINISH_X - camX);
+  if (artReady) {
+    drawSceneArt();
+    BOOTHS.forEach((b, i) => { if (vis(b.x)) drawBoothArt(b, i, b.x - camX, i < me.c); });
+    if (vis(FINISH_X)) drawFinishArt(FINISH_X - camX);
+  } else {
+    drawSky();
+    drawHills(0.25, GY - 70, 40, "#bfe5a8", 0.003);
+    drawHills(0.5, GY - 20, 26, "#a6db8a", 0.005);
+    drawGround();
+    for (const tx of trees) if (vis(tx)) drawTree(tx - camX);
+    if (vis(START_X - 110)) drawSign(START_X - 110 - camX);
+    BOOTHS.forEach((b, i) => { if (vis(b.x)) drawBooth(b, i, b.x - camX, i < me.c); });
+    if (vis(FINISH_X)) drawFinish(FINISH_X - camX);
+  }
+  const TAG = artReady ? GY - 78 : GY - 52, EMO = TAG - 50;
 
   const total = BOOTHS.length;
   for (const o of others.values()) {
     const sx = o.rx - camX; if (sx < -60 || sx > W + 60) continue;
     drawChar(c, sx, GY + 20, o.look, o.f, o.phase, o.walking, t, o.seed);
-    drawTag(sx, GY - 52, o.name, false, o.c, total);
-    if (o.emoteT > 0) drawEmote(sx, GY - 102, o.emote, o.emoteT);
+    drawTag(sx, TAG, o.name, false, o.c, total);
+    if (o.emoteT > 0) drawEmote(sx, EMO, o.emote, o.emoteT);
   }
   if (started) {
     const sx = me.x - camX;
     drawChar(c, sx, GY + 20, me.look, me.f, me.phase, me.w, t, me.seed);
-    drawTag(sx, GY - 52, me.name, true, me.c, total);
-    if (me.emoteT > 0) drawEmote(sx, GY - 102, me.emote, me.emoteT);
+    drawTag(sx, TAG, me.name, true, me.c, total);
+    if (me.emoteT > 0) drawEmote(sx, EMO, me.emote, me.emoteT);
   }
   for (const p of particles) {
     c.save(); c.globalAlpha = Math.min(1, p.life); c.translate(p.x - camX, p.y); c.rotate(p.r);
@@ -385,7 +519,8 @@ const pv = $("preview"), pctx = pv.getContext("2d");
 function drawPreview() {
   if (started) return;
   pctx.clearRect(0, 0, pv.width, pv.height);
-  pctx.save(); pctx.translate(90, 128); pctx.scale(1.6, 1.6);
+  pctx.save();
+  if (artReady) { pctx.translate(90, 142); pctx.scale(1.4, 1.4); } else { pctx.translate(90, 128); pctx.scale(1.6, 1.6); }
   drawChar(pctx, 0, 0, me.look, 1, t * 3, false, t, me.seed, "happy");
   pctx.restore();
 }
@@ -435,7 +570,14 @@ const HOST_LOOK = { color: "#ffb74d", acc: "party" };
 function drawHost() {
   if (!quizOpen) return;
   hctx.clearRect(0, 0, hv.width, hv.height);
-  hctx.save(); hctx.translate(55, 92); hctx.scale(1.15, 1.15);
+  const him = IMG["host-" + hostMood];
+  if (artReady && him) {
+    const h = hv.height - 8, w = h * him.width / him.height;
+    const jump = hostMood === "happy" ? Math.abs(Math.sin(t * 9)) * 6 : Math.sin(t * 2) * 1.5;
+    hctx.drawImage(him, (hv.width - w) / 2, hv.height - h - 2 - jump, w, h);
+    return;
+  }
+  hctx.save(); hctx.scale(hv.width / 110, hv.height / 100); hctx.translate(55, 92); hctx.scale(1.15, 1.15);
   drawChar(hctx, 0, 0, HOST_LOOK, 1, hostMood === "happy" ? t * 14 : t * 3, hostMood === "happy", t, 1, hostMood);
   hctx.restore();
 }
