@@ -62,6 +62,7 @@
   td { padding: 5px 4px; border-bottom: 1px dashed var(--line); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .hidden { display: none !important; }
+  .botroom { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: #fff6ec; border: 2px dashed #ffc58f; font-size: 14px; word-break: break-all; }
   a { color: var(--accent-d); }
 </style>
 </head>
@@ -117,6 +118,8 @@
         <button class="danger" id="botClear">เก็บบอททั้งหมด</button>
         <span class="pill" id="botCount">บอทในห้อง 0 ตัว</span>
       </div>
+      <div class="botroom">👀 บอทอยู่ในห้อง <b id="botRoom">main</b> · ผู้เล่นต้องเข้าเกมด้วยลิงก์นี้ถึงจะเห็นบอท<br>
+        <a id="botLink" href="./" target="_blank"></a> <button class="ghost" id="botCopy" style="padding:4px 10px;font-size:13px">คัดลอกลิงก์</button></div>
       <label class="row" style="margin-top:10px;font-size:14px;gap:6px"><input type="checkbox" id="botVote" style="width:auto"> ให้บอทโหวตด้วย (สุ่มตอบ ผลจะถูกนับรวมในผลโหวตจริง)</label>
       <p class="muted" style="margin:6px 0 0">ทดสอบเสร็จแล้ว กด "เก็บบอททั้งหมด" แล้วกด "เริ่มรอบใหม่" เพื่อล้างชื่อบอทออกจากลำดับเส้นชัย · ถ้าให้บอทโหวต ให้กด "ล้างผลโหวต" ด้วย</p>
     </section>
@@ -146,6 +149,12 @@
   $("roomName").textContent = ROOM;
   $("resultsLink").href = "results.html" + q;
   $("gameLink").href = "./" + q;
+  const gameUrl = new URL("./" + q, location.href).href;
+  $("botRoom").textContent = ROOM; $("botLink").href = gameUrl; $("botLink").textContent = gameUrl;
+  $("botCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(gameUrl); $("botCopy").textContent = "คัดลอกแล้ว ✓"; } catch { prompt("ลิงก์เกมห้องนี้", gameUrl); }
+    setTimeout(() => ($("botCopy").textContent = "คัดลอกลิงก์"), 1500);
+  };
 
   let key = "";
   try { key = localStorage.getItem("qw-admin-key") || ""; } catch {}
