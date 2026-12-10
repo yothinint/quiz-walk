@@ -120,8 +120,8 @@
       </div>
       <div class="botroom">👀 บอทอยู่ในห้อง <b id="botRoom">main</b> · ผู้เล่นต้องเข้าเกมด้วยลิงก์นี้ถึงจะเห็นบอท<br>
         <a id="botLink" href="./" target="_blank"></a> <button class="ghost" id="botCopy" style="padding:4px 10px;font-size:13px">คัดลอกลิงก์</button></div>
-      <label class="row" style="margin-top:10px;font-size:14px;gap:6px"><input type="checkbox" id="botVote" style="width:auto"> ให้บอทโหวตด้วย (สุ่มตอบ ผลจะถูกนับรวมในผลโหวตจริง)</label>
-      <p class="muted" style="margin:6px 0 0">ทดสอบเสร็จแล้ว กด "เก็บบอททั้งหมด" แล้วกด "เริ่มรอบใหม่" เพื่อล้างชื่อบอทออกจากลำดับเส้นชัย · ถ้าให้บอทโหวต ให้กด "ล้างผลโหวต" ด้วย</p>
+      <label class="row" style="margin-top:10px;font-size:14px;gap:6px"><input type="checkbox" id="botVote" style="width:auto" checked> ให้บอทโหวตด้วย (ทยอยโหวตตอนตอบที่ซุ้ม ผลจะถูกนับรวมในผลโหวตจริง)</label>
+      <p class="muted" style="margin:6px 0 0">ทดสอบเสร็จแล้ว กด "เก็บบอททั้งหมด" แล้วกด "เริ่มรอบใหม่" เพื่อล้างชื่อบอทออกจากลำดับเส้นชัย · บอทโหวตด้วย ให้กด "ล้างผลโหวต" ก่อนเริ่มงานจริงด้วย</p>
     </section>
 
     <section class="card">
@@ -137,8 +137,8 @@
     </section>
   </div>
 </main>
-<script src="questions.js?v=15"></script>
-<script src="bots.js?v=15"></script>
+<script src="questions.js?v=16"></script>
+<script src="bots.js?v=16"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);

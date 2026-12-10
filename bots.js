@@ -11,7 +11,15 @@ window.QW_Bots = (function () {
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-  let room = "main", vote = false, seq = 0, timer = null, onChange = () => {};
+  // แต่ละซุ้มสุ่มว่าบอทชอบข้อไหน (มีข้อนำ ข้อรอง ข้อท้าย) ผลโหวต live จะได้เห็นแนวโน้มชัด ๆ
+  const LEAN = BOOTHS.map((b) => {
+    const w = b.choices.map((_, j) => (j === 0 ? 0.55 : j === 1 ? 0.3 : 0.15 / Math.max(1, b.choices.length - 2)));
+    for (let i = w.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [w[i], w[j]] = [w[j], w[i]]; }
+    return w;
+  });
+  const lean = (i) => { let r = Math.random(); const w = LEAN[i]; for (let j = 0; j < w.length; j++) { r -= w[j]; if (r < 0) return j; } return w.length - 1; };
+
+  let room = "main", vote = true, seq = 0, timer = null, onChange = () => {};
   const bots = new Set();
 
   function makeBot() {
@@ -23,7 +31,7 @@ window.QW_Bots = (function () {
       x: L.START_X - rnd(0, 120), c: 0, fin: false, gates: [], raceAt: 0,
       speed: rnd(200, 280),            // ความเร็วเดิน
       raceSpeed: rnd(55, 200),         // ความเร็ววิ่งแข่ง (คนแตะช้า ~ แตะหลายนิ้ว)
-      think: 0,                        // เวลาที่ยังยืนตอบคำถามอยู่ (ms)
+      think: 0,                        // เวลาที่ยังยืนตอบคำถามอยู่ (ms) สุ่ม 2–14 วินาที โหวตจะได้ทยอยเข้าแบบ live
       lag: rnd(0, 90),                 // ยืนห่างที่กั้นนิดหน่อย จะได้ไม่ทับกันหมด
       sent: null, lastSend: 0, ws: null, ready: false,
     };
@@ -61,7 +69,7 @@ window.QW_Bots = (function () {
       b.think -= dt * 1000;
       if (b.think <= 0) {
         const bo = BOOTHS[b.c];
-        if (vote && !bo.answer) b.ws.send(JSON.stringify({ t: "vote", k: window.QW_boothKey(bo), n: bo.choices.length, c: Math.floor(Math.random() * bo.choices.length) }));
+        if (vote && !bo.answer) b.ws.send(JSON.stringify({ t: "vote", k: window.QW_boothKey(bo), n: bo.choices.length, c: lean(b.c) }));
         b.c++;
         b.ws.send(JSON.stringify({ t: "p", c: b.c }));
       }
@@ -70,7 +78,7 @@ window.QW_Bots = (function () {
     if (b.c < RACE) {
       const stopAt = BOOTHS[b.c].x - 46;
       target = b.gates[b.c] ? stopAt : gateX(b.c) - 66 - b.lag;
-      if (b.gates[b.c] && b.x >= stopAt - 1) { b.think = rnd(2500, 7000); return send(b, now, false); }
+      if (b.gates[b.c] && b.x >= stopAt - 1) { b.think = rnd(2000, 14000); return send(b, now, false); }
     } else if (b.gates[RACE] && now >= b.raceAt) {
       target = L.FINISH_X; speed = b.raceSpeed;
       if (b.x >= L.FINISH_X - 1) { b.fin = true; b.ws.send(JSON.stringify({ t: "fin" })); return send(b, now, false); }
@@ -100,7 +108,7 @@ window.QW_Bots = (function () {
   return {
     // เพิ่มบอท n ตัว (ทยอยเข้าทีละตัว ไม่ให้เซิร์ฟเวอร์สะดุด)
     add(n, opts) {
-      room = opts.room; vote = !!opts.vote; onChange = opts.onChange || onChange;
+      room = opts.room; vote = opts.vote !== false; onChange = opts.onChange || onChange;
       if (!timer) { last = performance.now(); timer = setInterval(loop, 50); }
       for (let i = 0; i < n; i++) setTimeout(makeBot, i * 120);
     },

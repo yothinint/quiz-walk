@@ -725,7 +725,7 @@ function startGame() {
   saveProfile();
   $("start").classList.add("hidden");
   $("hud").classList.remove("hidden"); $("controls").classList.remove("hidden");
-  started = true;
+  started = true; renderBoard();
   camX = clamp(me.x - W * 0.42, 0, Math.max(0, WORLD_W - W));
   updateHud();
   connect();
@@ -844,6 +844,7 @@ function vote(k) {
   $("qNext").classList.remove("hidden");
   const key = window.QW_boothKey(b);
   picks[quizIdx] = k;
+  renderBoard();
   pendingVote = { key, k, idx: quizIdx, timer: setTimeout(() => showVotes(null), 3500) };
   if (!send({ t: "vote", k: key, n: b.choices.length, c: k })) showVotes(null);
 }
@@ -881,10 +882,11 @@ function renderCardVotes(counts) {
   if (sm) sm.innerHTML = `<span class="live">LIVE</span> ${N <= 1 ? "1 person has answered so far" : `${N} answered · ${p[lc.k]}% picked the same as you`}`;
 }
 
-/* ---------------- กระดานผลโหวต live (ปุ่ม 📊 มุมขวาบน) ----------------
-   โชว์เฉพาะซุ้มที่ผู้เล่นตอบไปแล้ว (ซุ้มที่ยังไม่ตอบจะซ่อนผล ไม่ให้ชี้นำคำตอบ) */
+/* ---------------- แถบผลโหวต live (มุมขวาบน) ----------------
+   โชว์เฉพาะซุ้มที่แอดมินเปิดที่กั้นล่าสุด (= คำถามที่ทุกคนกำลังตอบอยู่) แค่ 2 อันดับแรก
+   คนที่ยังไม่ได้ตอบซุ้มนั้นจะเห็นแบบล็อกไว้ ไม่ให้ผลไปชี้นำคำตอบ */
 const liveVotes = {};               // รหัสคำถาม → จำนวนโหวตแต่ละข้อ (ล่าสุด)
-let boardOpen = false;
+let boardOpen = true, boardBooth = -1;
 async function loadAllVotes() {
   try {
     const r = await fetch(`${SERVER.replace(/^ws/, "http")}/votes?room=${encodeURIComponent(ROOM)}`, { cache: "no-store" });
@@ -897,46 +899,43 @@ function onLiveVotes(key, c) {
     if (isPoll(b) && picks[i] !== undefined && window.QW_boothKey(b) === key) matched[i] = isMajority(c, picks[i]);
   });
   if (liveCard && liveCard.key === key) renderCardVotes(c);
-  if (boardOpen) renderBoard();
+  renderBoard();
+}
+function liveBooth() {
+  for (let i = BOOTHS.length - 1; i >= 0; i--) if (gatesOpen[i] && isPoll(BOOTHS[i])) return i;
+  return -1;
 }
 function renderBoard() {
-  const box = $("boardList"); box.innerHTML = "";
-  BOOTHS.forEach((b, i) => {
-    if (!isPoll(b)) return;
-    const el = document.createElement("div"); el.className = "bd";
-    const head = document.createElement("div"); head.className = "bd-q";
-    head.innerHTML = `<b>Booth ${i + 1}</b> `; head.append(b.q);
-    el.appendChild(head);
-    if (picks[i] === undefined) {
-      const lk = document.createElement("div"); lk.className = "bd-lock";
-      lk.textContent = "🔒 Answer this booth to see the results";
-      el.appendChild(lk);
-    } else {
-      const c = liveVotes[window.QW_boothKey(b)] || b.choices.map(() => 0);
-      const p = toPct(c), N = c.reduce((a, v) => a + v, 0), top = Math.max(...c);
-      b.choices.forEach((ch, j) => {
-        const r = document.createElement("div");
-        r.className = "bd-row" + (j === picks[i] ? " mine" : "") + (N && c[j] === top ? " top" : "");
-        r.style.setProperty("--p", p[j] + "%");
-        r.innerHTML = `<span class="t"></span><span class="n">${p[j]}%</span>`;
-        r.querySelector(".t").textContent = (j === picks[i] ? "✓ " : "") + ch;
-        el.appendChild(r);
-      });
-      const tot = document.createElement("div"); tot.className = "bd-tot";
-      tot.textContent = `${N} answered`;
-      el.appendChild(tot);
-    }
-    box.appendChild(el);
-  });
-}
-function toggleBoard(on) {
-  boardOpen = on ?? !boardOpen;
-  $("board").classList.toggle("hidden", !boardOpen);
+  const i = liveBooth();
+  if (i !== boardBooth) { boardBooth = i; if (i >= 0) loadAllVotes().then(renderBoard); }
+  $("boardBtn").classList.toggle("hidden", i < 0);
+  $("board").classList.toggle("hidden", i < 0 || !boardOpen || !started);
   $("boardBtn").classList.toggle("on", boardOpen);
-  if (boardOpen) { renderBoard(); loadAllVotes().then(() => boardOpen && renderBoard()); }
+  if (i < 0) return;
+  const b = BOOTHS[i];
+  $("boardTitle").textContent = `Booth ${i + 1}`;
+  const box = $("boardList"); box.innerHTML = "";
+  if (picks[i] === undefined) {
+    box.innerHTML = `<div class="bd-lock">🔒 Answer booth ${i + 1} to see the live results</div>`;
+    return;
+  }
+  const c = liveVotes[window.QW_boothKey(b)] || b.choices.map(() => 0);
+  const p = toPct(c), N = c.reduce((a, v) => a + v, 0);
+  const top = b.choices.map((_, j) => j).sort((x, y) => c[y] - c[x] || x - y).slice(0, 2);
+  top.forEach((j, r) => {
+    const row = document.createElement("div");
+    row.className = "bd-row" + (j === picks[i] ? " mine" : "");
+    row.style.setProperty("--p", p[j] + "%");
+    row.innerHTML = `<span class="t"></span><span class="n">${p[j]}%</span>`;
+    row.querySelector(".t").textContent = (r === 0 && N ? "👑 " : "") + b.choices[j];
+    box.appendChild(row);
+  });
+  const tot = document.createElement("div"); tot.className = "bd-tot";
+  tot.textContent = N === 1 ? "1 answer" : `${N} answers`;
+  box.appendChild(tot);
 }
-$("boardBtn").onclick = () => toggleBoard();
-$("boardClose").onclick = () => toggleBoard(false);
+$("boardBtn").onclick = () => { boardOpen = !boardOpen; renderBoard(); };
+$("boardClose").onclick = () => { boardOpen = false; renderBoard(); };
 $("qNext").onclick = passBooth;
 function answer(ch, bt) {
   if (quizLocked || bt.disabled) return;
@@ -984,7 +983,7 @@ function resetRun(msg) {
   closeQuiz(); quizLocked = false;
   finishOpen = false; $("finish").classList.add("hidden");
   me.x = START_X; me.f = 1; me.c = 0; me.fin = false; myRank = 0;
-  picks = []; matched = []; setRace(false); dust.length = 0;
+  picks = []; matched = []; setRace(false); dust.length = 0; renderBoard();
   camX = 0; updateHud();
   toast(msg);
 }
@@ -1071,6 +1070,7 @@ function setGates(g, animate) {
     burst(gateX(i), GY - 70, 40);
     if (started && me.c === i) toast(`🚀 The gate to booth ${i + 1} is open! Let's go`);
   });
+  renderBoard();
 }
 function onMsg(m) {
   switch (m.t) {
@@ -1138,7 +1138,7 @@ function onMsg(m) {
       break;
     case "votesclear":
       for (const k in liveVotes) delete liveVotes[k];
-      if (boardOpen) renderBoard();
+      renderBoard();
       break;
     case "full":
       toast("This room is full — try another one with ?room=name");

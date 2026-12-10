@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -17,13 +17,13 @@
 <div id="hud" class="hidden">
   <div class="pill" id="stars">⭐ 0/2</div>
   <div class="hud-right">
-    <button class="pill btn" id="boardBtn" aria-label="Live votes">📊<span class="lbl"> Live votes</span></button>
+    <button class="pill btn hidden" id="boardBtn" aria-label="Live votes">📊<span class="lbl"> Live votes</span></button>
     <div class="pill" id="net"><span class="dot"></span><span id="netText">Connecting…</span></div>
   </div>
 </div>
 
 <div id="board" class="hidden">
-  <div class="bd-head"><b>📊 Live votes</b><span class="live">LIVE</span><button id="boardClose" aria-label="Close">✕</button></div>
+  <div class="bd-head"><span class="live">LIVE</span><b id="boardTitle">Booth 1</b><button id="boardClose" aria-label="Hide">✕</button></div>
   <div id="boardList"></div>
 </div>
 
@@ -87,7 +87,7 @@
   </div>
 </div>
 
-<script src="questions.js?v=15"></script>
-<script src="game.js?v=15"></script>
+<script src="questions.js?v=16"></script>
+<script src="game.js?v=16"></script>
 </body>
 </html>
