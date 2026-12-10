@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="th">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ผลโหวต · เดินตอบคำถาม</title>
+<title>Vote results · Quiz Walk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&display=swap" rel="stylesheet">
@@ -34,12 +34,12 @@
 </head>
 <body>
 <main>
-  <h1>ผลโหวตจากผู้เล่น</h1>
-  <p class="sub">ห้อง <b id="room">main</b> · อัปเดตเองทุก 5 วินาที · <a href="./" id="playLink">ไปเล่นเกม →</a></p>
+  <h1>Player votes</h1>
+  <p class="sub">Room <b id="room">main</b> · updates every 5 seconds · <a href="./" id="playLink">Play the game →</a></p>
   <div id="list"></div>
-  <p class="foot" id="status">กำลังโหลด…</p>
+  <p class="foot" id="status">Loading…</p>
 </main>
-<script src="questions.js?v=13"></script>
+<script src="questions.js?v=14"></script>
 <script>
 (() => {
   const params = new URLSearchParams(location.search);
@@ -61,7 +61,7 @@
   const cards = polls.map(({ b, i }) => {
     const card = document.createElement("section");
     card.className = "card";
-    card.innerHTML = `<span class="badge">ซุ้มที่ ${i + 1}</span><h2></h2><div class="total"></div>`;
+    card.innerHTML = `<span class="badge">Booth ${i + 1}</span><h2></h2><div class="total"></div>`;
     card.querySelector("h2").textContent = b.q;
     const rows = b.choices.map((ch, k) => {
       const r = document.createElement("div");
@@ -83,19 +83,19 @@
       for (const { b, card, rows } of cards) {
         const c = data[window.QW_boothKey(b)] || b.choices.map(() => 0);
         const N = c.reduce((a, v) => a + v, 0), p = toPct(c), max = Math.max(...c);
-        card.querySelector(".total").textContent = N ? `ตอบแล้ว ${N} คน` : "ยังไม่มีใครตอบซุ้มนี้";
+        card.querySelector(".total").textContent = N ? `${N} answered` : "No answers yet";
         rows.forEach((r, k) => {
           r.querySelector(".fill").style.width = p[k] + "%";
-          r.querySelector(".n").innerHTML = `<b>${p[k]}%</b> · ${c[k]} คน`;
+          r.querySelector(".n").innerHTML = `<b>${p[k]}%</b> · ${c[k]} ${c[k] === 1 ? "vote" : "votes"}`;
           r.classList.toggle("top", N > 0 && c[k] === max);
         });
       }
-      st.textContent = "อัปเดตล่าสุด " + new Date().toLocaleTimeString("th-TH");
+      st.textContent = "Last updated " + new Date().toLocaleTimeString("en-GB");
     } catch {
-      st.textContent = "ต่อเซิร์ฟเวอร์ไม่ได้ จะลองใหม่อัตโนมัติ";
+      st.textContent = "Can't reach the server — retrying automatically";
     }
   }
-  if (!cards.length) list.innerHTML = '<p class="empty">ตอนนี้ไม่มีคำถามแบบโหวตความเห็น</p>';
+  if (!cards.length) list.innerHTML = '<p class="empty">There are no opinion polls right now</p>';
   load();
   setInterval(load, 5000);
 })();

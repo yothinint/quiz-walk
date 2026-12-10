@@ -24,12 +24,12 @@ const COLORS = ["#fff4e0", "#ffcfa3", "#ffe797", "#cfe8a8", "#ace0d6", "#b5d8f7"
 // สีชุดเก่า (เข้มกว่า) ที่อาจบันทึกไว้ในเครื่องผู้เล่น → เปลี่ยนเป็นสีพาสเทลที่ตรงกัน
 const OLD_COLORS = { "#ffb36b": "#ffcfa3", "#ffd966": "#ffe797", "#9ccc65": "#cfe8a8", "#4db6ac": "#ace0d6",
   "#64b5f6": "#b5d8f7", "#b39ddb": "#d8c9f2", "#f48fb1": "#fcc6da" };
-const ACCS = [["none", "ไม่ใส่"], ["straw", "หมวกฟาง"], ["bandana", "ผ้าโพกหัว"], ["sprout", "ต้นอ่อน"], ["cap", "หมวกแก๊ป"],
-  ["carrot", "กิ๊บแครอท"], ["flower", "มงกุฎดอกไม้"]];
+const ACCS = [["none", "None"], ["straw", "Straw hat"], ["bandana", "Bandana"], ["sprout", "Sprout"], ["cap", "Cap"],
+  ["carrot", "Carrot clip"], ["flower", "Flower crown"]];
 const EMOTES = { wave: "👋", heart: "❤️", haha: "😂" };
-const PRAISE = ["เก่งมาก!", "ถูกต้อง! 🎉", "สุดยอดเลย!", "เยี่ยมไปเลย!"];
-const SOFT = ["เกือบแล้ว! ลองอีกทีนะ", "ไม่เป็นไร ลองใหม่ได้เลย", "ใกล้แล้ว ๆ ลองอีกตัวนะ"];
-const ASK = ["มาลองตอบกันหน่อย!", "ข้อนี้ง่ายนิดเดียว~", "ตอบได้แน่นอน!", "ตอบถูกแล้วไปต่อได้เลย"];
+const PRAISE = ["Great job!", "Correct! 🎉", "Awesome!", "Nailed it!"];
+const SOFT = ["So close! Try again", "No worries, try another one", "Almost! Pick another"];
+const ASK = ["Let's give it a try!", "This one's easy~", "You've got this!", "Answer right to move on"];
 const FONT = '"Mitr", system-ui, sans-serif';
 
 const params = new URLSearchParams(location.search);
@@ -214,14 +214,14 @@ function drawSceneArt() {
   const sw = 92, sh = sw * IMG.sign.height / IMG.sign.width, sgx = START_X - 120 - camX;
   c.drawImage(IMG.sign, sgx - sw / 2, back - sh, sw, sh);
   c.fillStyle = "#6b4426"; c.font = `600 16px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillText("เริ่ม", sgx - 2, back - sh * 0.74);
+  c.fillText("Start", sgx - 2, back - sh * 0.74);
 }
 function drawBoothArt(b, i, sx, done) {
   const PY = GY + 20, im = IMG.booth, w = 300, h = w * im.height / im.width, x0 = sx - w / 2, y0 = PY - 14 - h;
   c.drawImage(im, x0, y0, w, h);
   c.textAlign = "center"; c.textBaseline = "middle";
   c.fillStyle = done ? "#2e7d32" : "#7a4a22"; c.font = `600 ${done ? 22 : 24}px ${FONT}`;
-  c.fillText(done ? `ซุ้มที่ ${i + 1} ✓` : `ซุ้มที่ ${i + 1}`, sx, y0 + h * 0.135);
+  c.fillText(done ? `Booth ${i + 1} ✓` : `Booth ${i + 1}`, sx, y0 + h * 0.135);
   const bx = x0 + w * 0.205, by = y0 + h * 0.865;
   c.fillStyle = done ? "#b9f6ca" : "#fff";
   c.font = `600 ${done ? 24 : 28}px ${FONT}`;
@@ -231,7 +231,7 @@ function drawFinishArt(sx) {
   const PY = GY + 20, im = IMG.finish, w = 330, h = w * im.height / im.width, y0 = PY + 4 - h;
   c.drawImage(im, sx - w / 2, y0, w, h);
   c.fillStyle = "#fff"; c.font = `600 22px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillText("🏁 เส้นชัย", sx, y0 + h * 0.19);
+  c.fillText("🏁 Finish", sx, y0 + h * 0.19);
 }
 
 // ที่กั้นหน้าซุ้ม: ปิดไว้จนกว่าแอดมินจะกดเปิดในห้องควบคุม (admin.html)
@@ -248,7 +248,7 @@ function drawStartLine(sx) {
   c.fillStyle = "#ff8a3d"; c.beginPath(); c.moveTo(sx + 86, PY - 168); c.lineTo(sx + 186, PY - 166 + wave);
   c.lineTo(sx + 176, PY - 152 + wave); c.lineTo(sx + 186, PY - 138 + wave); c.lineTo(sx + 86, PY - 140); c.closePath(); c.fill();
   c.fillStyle = "#fff"; c.font = `600 14px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillText("🏁 จุดเริ่มวิ่ง", sx + 131, PY - 153 + wave / 2);
+  c.fillText("🏁 Race start", sx + 131, PY - 153 + wave / 2);
   c.restore();
 }
 function drawGate(i, sx) {
@@ -284,7 +284,7 @@ function drawGate(i, sx) {
   // ป้ายรอ (แกว่งนิด ๆ) เยื้องขวา ไม่ให้ทับป้ายชื่อคนที่ยืนรอ
   c.save(); c.translate(34, -h - 4); c.rotate(Math.sin(t * 2) * 0.05);
   c.font = `600 14px ${FONT}`;
-  const label = i === RACE_GATE ? "⏳ รอสัญญาณเริ่มวิ่ง" : "⏳ รอทีมงานเปิดนะ", lw = c.measureText(label).width + 22;
+  const label = i === RACE_GATE ? "⏳ Wait for the start" : "⏳ Opening soon", lw = c.measureText(label).width + 22;
   c.fillStyle = "#fff8ec"; c.strokeStyle = "#e4572e"; c.lineWidth = 2.5;
   rr(c, -lw / 2, -28, lw, 28, 10); c.fill(); c.stroke();
   c.fillStyle = "#b2401c"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(label, 0, -13);
@@ -452,7 +452,7 @@ function drawSign(sx) {
   c.beginPath(); c.moveTo(sx - 40, GY - 76); c.lineTo(sx + 28, GY - 76); c.lineTo(sx + 44, GY - 62); c.lineTo(sx + 28, GY - 48);
   c.lineTo(sx - 40, GY - 48); c.closePath(); c.fill(); c.stroke();
   c.fillStyle = "#6b4a2f"; c.font = `500 15px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillText("เริ่ม →", sx, GY - 61);
+  c.fillText("Start →", sx, GY - 61);
 }
 
 function drawBooth(b, i, sx, done) {
@@ -483,7 +483,7 @@ function drawBooth(b, i, sx, done) {
   c.fillStyle = done ? "#d7f2d0" : "#fff3c4"; c.strokeStyle = done ? "#6bb85f" : "#d9a441"; c.lineWidth = 3;
   rr(c, sx - 60, top - 62, 120, 40, 12); c.fill(); c.stroke();
   c.fillStyle = done ? "#2e7d32" : "#7a5320"; c.font = `600 17px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillText(done ? `ซุ้มที่ ${i + 1} ✓` : `ซุ้มที่ ${i + 1}`, sx, top - 42);
+  c.fillText(done ? `Booth ${i + 1} ✓` : `Booth ${i + 1}`, sx, top - 42);
   // เชือกกั้น + ป้าย ?
   if (!done) {
     c.strokeStyle = "#c0392b"; c.lineWidth = 4;
@@ -505,7 +505,7 @@ function drawFinish(sx) {
   }
   c.fillStyle = "#ff8a3d"; rr(c, sx - 62, top - 52, 124, 36, 12); c.fill();
   c.fillStyle = "#fff"; c.font = `600 18px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillText("🏁 เส้นชัย", sx, top - 33);
+  c.fillText("🏁 Finish", sx, top - 33);
 }
 
 function drawMiniMap() {
@@ -565,7 +565,7 @@ function update(dt) {
         nx = Math.max(me.x, Math.min(nx, stop));
         if (t - gateToastT > 4) {
           gateToastT = t;
-          toast(me.c === RACE_GATE ? "รอที่จุดเริ่มวิ่งก่อนนะ ทุกคนจะออกตัวพร้อมกัน ⏳" : "ยังไปต่อไม่ได้ รอทีมงานเปิดที่กั้นแป๊บนึงนะ ⏳");
+          toast(me.c === RACE_GATE ? "Wait at the start line — everyone starts together ⏳" : "Not yet! The team will open the gate soon ⏳");
         }
       }
     }
@@ -670,8 +670,8 @@ function render() {
     const a = gt < 1.1 ? 1 : 1 - (gt - 1.1) / 0.5, sc = 0.6 + Math.min(1, gt * 5) * 0.4;
     c.save(); c.globalAlpha = a; c.translate(W / 2, H * 0.36); c.scale(sc, sc);
     c.font = `600 ${Math.min(64, W / 7)}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle";
-    c.lineWidth = 10; c.strokeStyle = "#fff"; c.strokeText("วิ่งเลย! 🏃", 0, 0);
-    c.fillStyle = "#e8701f"; c.fillText("วิ่งเลย! 🏃", 0, 0);
+    c.lineWidth = 10; c.strokeStyle = "#fff"; c.strokeText("Run! 🏃", 0, 0);
+    c.fillStyle = "#e8701f"; c.fillText("Run! 🏃", 0, 0);
     c.restore();
   }
 }
@@ -708,7 +708,7 @@ function buildPickers() {
   cr.innerHTML = ""; ar.innerHTML = "";
   for (const col of COLORS) {
     const b = document.createElement("button");
-    b.className = "swatch" + (col === me.look.color ? " sel" : ""); b.style.background = col; b.setAttribute("aria-label", "สี " + col);
+    b.className = "swatch" + (col === me.look.color ? " sel" : ""); b.style.background = col; b.setAttribute("aria-label", "Color " + col);
     b.onclick = () => { me.look.color = col; buildPickers(); };
     cr.appendChild(b);
   }
@@ -721,7 +721,7 @@ function buildPickers() {
 }
 function startGame() {
   const nm = $("nameInput").value.replace(/[<>]/g, "").trim().slice(0, 16);
-  me.name = nm || "นักเดิน" + Math.floor(10 + Math.random() * 90);
+  me.name = nm || "Walker" + Math.floor(10 + Math.random() * 90);
   saveProfile();
   $("start").classList.add("hidden");
   $("hud").classList.remove("hidden"); $("controls").classList.remove("hidden");
@@ -729,7 +729,7 @@ function startGame() {
   camX = clamp(me.x - W * 0.42, 0, Math.max(0, WORLD_W - W));
   updateHud();
   connect();
-  toast("เดินไปทางขวาเพื่อหาซุ้มแรกกันเลย →");
+  toast("Walk right to find the first booth →");
 }
 
 /* ---------------- คำถาม ---------------- */
@@ -761,9 +761,9 @@ function toPct(c) {
   return p;
 }
 let pendingVote = null;
-const POLL_ASK = ["คุณคิดว่ายังไง?", "เลือกตามใจได้เลย ไม่มีผิด!", "ถ้าเป็นคุณ จะเลือกข้อไหน?"];
-const POLL_SAME = ["คิดเหมือนคนส่วนใหญ่เลย!", "ใจตรงกับหลายคนเลยนะ", "เป็นตัวเลือกยอดนิยม!"];
-const POLL_RARE = ["ไอเดียแหวกแนวดีนะ!", "มุมมองไม่เหมือนใครเลย", "ชอบความกล้าคิดต่าง!"];
+const POLL_ASK = ["What do you think?", "No wrong answers — pick your favorite!", "If it were you, which would you pick?"];
+const POLL_SAME = ["You think like most people!", "Great minds think alike!", "That's the popular pick!"];
+const POLL_RARE = ["Love the bold idea!", "A unique point of view!", "Nice — thinking differently!"];
 
 function openQuiz(i) {
   const b = BOOTHS[i];
@@ -793,11 +793,11 @@ function passBooth() {
   me.c = quizIdx + 1;
   send({ t: "p", c: me.c });
   closeQuiz(); updateHud();
-  if (me.c < BOOTHS.length) toast(`ผ่านซุ้มที่ ${me.c} แล้ว! เดินต่อไปอีกนิด →`);
+  if (me.c < BOOTHS.length) toast(`Booth ${me.c} done! Keep walking →`);
   else if (!me.fin) {
     refreshBonus();
     if (gatesOpen[RACE_GATE]) beginRace(0); // แอดมินเริ่มไปแล้ว (มาช้า) → วิ่งได้เลย
-    else toast("ตอบครบแล้ว! เดินไปรอที่จุดเริ่มวิ่งแข่ง 🏁 →");
+    else toast("All booths done! Head to the race start line 🏁 →");
   }
 }
 // เทียบกับผลโหวตล่าสุดของทั้งห้อง (ตอนตอบอาจยังมีคนตอบน้อย)
@@ -824,8 +824,8 @@ function beginRace(countdown) {
   setRace(true);
   raceStartAt = raceGoT = t + countdown;
   $("tapBtn").classList.toggle("wait", countdown > 0);
-  if (countdown > 0) toast("🏁 เตรียมตัว! กำลังจะเริ่มวิ่งแข่ง");
-  else toast("🏁 ช่วงวิ่งแข่ง! แตะปุ่มรัว ๆ ไปให้ถึงเส้นชัยก่อนใคร");
+  if (countdown > 0) toast("🏁 Get ready! The race is about to start");
+  else toast("🏁 Race time! Tap fast to reach the finish first");
 }
 function vote(k) {
   if (quizLocked) return;
@@ -836,8 +836,8 @@ function vote(k) {
     bt.classList.add("voted");
     if (j === k) bt.classList.add("mine");
   });
-  $("qMsg").textContent = "กำลังนับผลโหวต…"; $("qMsg").className = "msg";
-  $("qBubble").textContent = "ขอบคุณที่ช่วยออกความเห็นนะ!";
+  $("qMsg").textContent = "Counting votes…"; $("qMsg").className = "msg";
+  $("qBubble").textContent = "Thanks for sharing your opinion!";
   hostMood = "happy";
   burst(b.x, GY - 130, 25);
   $("qLater").classList.add("hidden");
@@ -855,7 +855,7 @@ function showVotes(counts) {
   if (!quizOpen || quizIdx !== pv.idx) return;
   const msg = $("qMsg");
   if (!counts) {
-    msg.textContent = "ตอนนี้ออฟไลน์อยู่ เลยยังนับผลโหวตไม่ได้ ไปต่อได้เลยนะ";
+    msg.textContent = "You're offline, so votes can't be counted right now. Go ahead and continue!";
     msg.className = "msg soft";
     return;
   }
@@ -865,10 +865,10 @@ function showVotes(counts) {
     requestAnimationFrame(() => bt.style.setProperty("--p", p[j] + "%"));
   });
   msg.innerHTML = "";
-  const head = N <= 1 ? "คุณเป็นคนแรกที่ตอบซุ้มนี้! 🎉" : p[k] === Math.max(...p) ? pick(POLL_SAME) : pick(POLL_RARE);
+  const head = N <= 1 ? "You're the first to answer this booth! 🎉" : p[k] === Math.max(...p) ? pick(POLL_SAME) : pick(POLL_RARE);
   msg.append(head + " ");
   const sm = document.createElement("small");
-  sm.textContent = N <= 1 ? "ตอนนี้มีคนตอบแล้ว 1 คน" : `ตอบแล้ว ${N} คน · ${p[k]}% เลือกเหมือนคุณ`;
+  sm.textContent = N <= 1 ? "1 person has answered so far" : `${N} answered · ${p[k]}% picked the same as you`;
   msg.append(sm);
   msg.className = "msg good";
 }
@@ -880,14 +880,14 @@ function answer(ch, bt) {
     quizLocked = true;
     bt.classList.add("right");
     $("qMsg").textContent = pick(PRAISE); $("qMsg").className = "msg good";
-    $("qBubble").textContent = "เย้! ไปต่อได้เลย";
+    $("qBubble").textContent = "Yay! Let's go";
     hostMood = "happy";
     burst(b.x, GY - 130);
     setTimeout(passBooth, 1000);
   } else {
     bt.classList.add("wrong"); bt.disabled = true;
     $("qMsg").textContent = pick(SOFT); $("qMsg").className = "msg soft";
-    $("qBubble").textContent = "อุ๊ย~ ไม่เป็นไรนะ";
+    $("qBubble").textContent = "Oops~ no worries";
     hostMood = "oops";
     setTimeout(() => { if (!quizLocked) hostMood = "ok"; }, 900);
   }
@@ -900,8 +900,8 @@ function reachFinish() {
   setRace(false);
   burst(FINISH_X, GY - 160, 70);
   input.left = input.right = input.kl = input.kr = false;
-  if (!send({ t: "fin" })) $("rankText").textContent = "เก่งมาก! (ตอนนี้ออฟไลน์อยู่ เลยนับลำดับไม่ได้)";
-  else $("rankText").textContent = "กำลังนับลำดับ…";
+  if (!send({ t: "fin" })) $("rankText").textContent = "Well done! (You're offline, so we can't count your place)";
+  else $("rankText").textContent = "Counting your place…";
   renderFinList();
   setTimeout(() => { finishOpen = true; $("finish").classList.remove("hidden"); }, 600);
 }
@@ -923,14 +923,14 @@ function resetRun(msg) {
   camX = 0; updateHud();
   toast(msg);
 }
-$("againBtn").onclick = () => { send({ t: "reset" }); resetRun("เริ่มใหม่อีกรอบ สู้ ๆ!"); };
+$("againBtn").onclick = () => { send({ t: "reset" }); resetRun("Here we go again — good luck!"); };
 
 /* ---------------- HUD / toast ---------------- */
 function updateHud() {
-  $("stars").textContent = `⭐ ${me.c}/${BOOTHS.length}` + (ROOM !== "main" ? `  · ห้อง ${ROOM}` : "");
+  $("stars").textContent = `⭐ ${me.c}/${BOOTHS.length}` + (ROOM !== "main" ? `  · Room ${ROOM}` : "");
   const n = $("net"), txt = $("netText");
   n.className = "pill " + netState;
-  txt.textContent = netState === "online" ? `ออนไลน์ ${others.size + 1} คน` : netState === "offline" ? "ออฟไลน์ (กำลังต่อใหม่)" : "กำลังเชื่อมต่อ…";
+  txt.textContent = netState === "online" ? `${others.size + 1} online` : netState === "offline" ? "Offline (reconnecting)" : "Connecting…";
 }
 function toast(msg) {
   const el = document.createElement("div");
@@ -1004,7 +1004,7 @@ function setGates(g, animate) {
     if (!animate) return;
     gateFx[i] = t;
     burst(gateX(i), GY - 70, 40);
-    if (started && me.c === i) toast(`🚀 ที่กั้นซุ้มที่ ${i + 1} เปิดแล้ว! ไปกันเลย`);
+    if (started && me.c === i) toast(`🚀 The gate to booth ${i + 1} is open! Let's go`);
   });
 }
 function onMsg(m) {
@@ -1017,11 +1017,11 @@ function onMsg(m) {
       netState = "online"; updateHud();
       break;
     case "join":
-      addOther(m.p); updateHud(); toastSome("join", `${m.p.name} เข้ามาเล่นแล้ว 👋`);
+      addOther(m.p); updateHud(); toastSome("join", `${m.p.name} joined 👋`);
       break;
     case "leave": {
       const o = others.get(m.id);
-      if (o) { others.delete(m.id); updateHud(); toastSome("leave", `${o.name} ออกไปแล้ว`, 5); }
+      if (o) { others.delete(m.id); updateHud(); toastSome("leave", `${o.name} left`, 5); }
       break;
     }
     case "s": // ตำแหน่งของทุกคนที่ขยับ (เซิร์ฟเวอร์รวมส่งทุก 0.1 วินาที)
@@ -1037,7 +1037,7 @@ function onMsg(m) {
     }
     case "p": {
       const o = others.get(m.id);
-      if (o) { if (m.c > o.c && others.size < 10) toastSome("p", `${o.name} ผ่านซุ้มที่ ${m.c} แล้ว ⭐`); o.c = m.c; }
+      if (o) { if (m.c > o.c && others.size < 10) toastSome("p", `${o.name} passed booth ${m.c} ⭐`); o.c = m.c; }
       break;
     }
     case "gates":
@@ -1047,7 +1047,7 @@ function onMsg(m) {
       setGates(m.g, false);
       finishers = [];
       for (const o of others.values()) o.c = 0;
-      if (started) resetRun("🔄 เริ่มรอบใหม่แล้ว! กลับไปที่จุดเริ่มต้น");
+      if (started) resetRun("🔄 New round! Back to the start");
       else { me.x = START_X; me.c = 0; me.fin = false; }
       break;
     case "e": {
@@ -1059,10 +1059,10 @@ function onMsg(m) {
       finishers.push({ name: m.name, look: m.look });
       if (m.id === me.id) {
         myRank = m.rank;
-        $("rankText").textContent = m.rank === 1 ? "คุณมาถึงเป็นคนแรกเลย! 🥇" : `คุณมาถึงเป็นคนที่ ${m.rank} 🎊`;
+        $("rankText").textContent = m.rank === 1 ? "You finished first! 🥇" : `You finished #${m.rank} 🎊`;
         renderFinList();
       } else {
-        if (m.rank <= 3) toast(`🎉 ${m.name} ถึงเส้นชัยเป็นคนที่ ${m.rank}!`);
+        if (m.rank <= 3) toast(`🎉 ${m.name} finished #${m.rank}!`);
         if (finishOpen) renderFinList();
       }
       break;
@@ -1070,7 +1070,7 @@ function onMsg(m) {
       if (pendingVote && m.k === pendingVote.key && Array.isArray(m.c)) showVotes(m.c);
       break;
     case "full":
-      toast("ห้องนี้เต็มแล้ว ลองห้องอื่นด้วย ?room=ชื่อห้อง");
+      toast("This room is full — try another one with ?room=name");
       break;
   }
 }
@@ -1120,7 +1120,7 @@ function holdButton(el, key) {
 const tapBtn = $("tapBtn");
 let tapHitT = 0;
 // คำน่ารัก ๆ เด้งขึ้นจากจุดที่แตะ
-const POP_WORDS = ["Run!", "วิ่ง!", "ฟิ้ว~", "ซิ่ง!", "💨", "🏃", "ตึก ๆ", "Go!", "เร็วอีก!", "✨", "ปู๊น ๆ", "สู้ ๆ!"];
+const POP_WORDS = ["Run!", "Go!", "Zoom~", "Whoosh!", "💨", "🏃", "Tap tap!", "Faster!", "✨", "Vroom!", "You got this!", "Yay!"];
 const POP_COLORS = ["#ff8a3d", "#ff6f91", "#4db6ac", "#7e8ef1", "#f6b93b", "#66bb6a"];
 const tapFx = $("tapFx");
 function popWord(x, y) {

@@ -108,6 +108,20 @@
     </section>
 
     <section class="card">
+      <h2>🤖 บอททดสอบ</h2>
+      <p class="muted" style="margin:0 0 10px">ปล่อยบอทเข้าห้องนี้เพื่อลองระบบ: บอทจะเดินไปรอที่กั้น ยืนตอบคำถามที่ซุ้ม ไปรอที่จุดเริ่ม แล้ววิ่งแข่งเข้าเส้นชัยตามที่คุณกดเปิดทางด้านบน · บอทอยู่ได้ตราบที่เปิดหน้านี้ค้างไว้</p>
+      <div class="row">
+        <input id="botN" type="number" min="1" max="60" value="10" style="width:90px">
+        <span>ตัว</span>
+        <button class="primary" id="botAdd">ปล่อยบอท 🤖</button>
+        <button class="danger" id="botClear">เก็บบอททั้งหมด</button>
+        <span class="pill" id="botCount">บอทในห้อง 0 ตัว</span>
+      </div>
+      <label class="row" style="margin-top:10px;font-size:14px;gap:6px"><input type="checkbox" id="botVote" style="width:auto"> ให้บอทโหวตด้วย (สุ่มตอบ ผลจะถูกนับรวมในผลโหวตจริง)</label>
+      <p class="muted" style="margin:6px 0 0">ทดสอบเสร็จแล้ว กด "เก็บบอททั้งหมด" แล้วกด "เริ่มรอบใหม่" เพื่อล้างชื่อบอทออกจากลำดับเส้นชัย · ถ้าให้บอทโหวต ให้กด "ล้างผลโหวต" ด้วย</p>
+    </section>
+
+    <section class="card">
       <h2>⚙️ จัดการรอบ</h2>
       <div class="row">
         <button class="danger" id="roundBtn">เริ่มรอบใหม่</button>
@@ -120,7 +134,8 @@
     </section>
   </div>
 </main>
-<script src="questions.js?v=13"></script>
+<script src="questions.js?v=14"></script>
+<script src="bots.js?v=14"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -279,6 +294,19 @@
     catch { prompt("คัดลอกรายชื่อ", txt); }
     setTimeout(() => ($("copyBtn").textContent = "คัดลอกรายชื่อ"), 1500);
   };
+
+  // บอททดสอบ
+  const botUi = () => { $("botCount").textContent = `บอทในห้อง ${window.QW_Bots.count()} ตัว`; };
+  $("botAdd").onclick = () => {
+    const have = window.QW_Bots.count();
+    const n = Math.max(1, Math.min(60 - have, Math.floor(Number($("botN").value) || 0)));
+    if (have >= 60) return alert("ปล่อยบอทได้สูงสุด 60 ตัว");
+    if (ROOM === "main" && !confirm("นี่คือห้องจริง (main) ผู้เล่นทุกคนจะเห็นบอทด้วย\n\nถ้าจะลองเฉย ๆ เปิดห้องทดสอบได้ที่ admin.html?room=test\n\nปล่อยบอทในห้อง main เลยไหม?")) return;
+    window.QW_Bots.add(n, { room: ROOM, vote: $("botVote").checked, onChange: botUi });
+  };
+  $("botVote").onchange = () => window.QW_Bots.setVote($("botVote").checked);
+  $("botClear").onclick = () => window.QW_Bots.clear();
+  setInterval(botUi, 1000);
 
   if (key) connect(); else showLogin(true);
 })();

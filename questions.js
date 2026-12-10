@@ -6,7 +6,7 @@
    แก้ข้อความคำถาม/ตัวเลือกเมื่อไหร่ ผลโหวตของข้อนั้นจะเริ่มนับใหม่จาก 0 อัตโนมัติ
    - ใส่ key: "..." = ล็อกรหัสนับโหวตไว้ แก้คำผิดได้โดยผลโหวตเดิมไม่หาย (ถ้าเปลี่ยนตัวเลือก/ความหมาย ให้ลบ key ออก) */
 window.QW_BOOTHS = [
-  { x: 1000, q: "If you were the business owner, what would you fix first: pricing, profit margins, or customer trust?",
+  { x: 1000, q: "If you were the business owner, what would you fix first?",
     choices: ["Pricing", "Profit margins", "Customer trust"] },
   { x: 1650, q: "What do you think is the biggest cause of Ohkajhu's losses?",
     choices: ["Long-distance sourcing", "Big-store costs", "Menus that don't fit customers"] },
