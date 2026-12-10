@@ -884,7 +884,7 @@ function renderCardVotes(counts) {
 
 /* ---------------- แถบผลโหวต live (มุมขวาบน) ----------------
    โชว์เฉพาะซุ้มที่แอดมินเปิดที่กั้นล่าสุด (= คำถามที่ทุกคนกำลังตอบอยู่) แค่ 2 อันดับแรก
-   คนที่ยังไม่ได้ตอบซุ้มนั้นจะเห็นแบบล็อกไว้ ไม่ให้ผลไปชี้นำคำตอบ */
+   แถบจะขึ้นหลังผู้เล่นตอบซุ้มนั้นแล้วเท่านั้น (ไม่ให้ผลไปชี้นำคำตอบ) */
 const liveVotes = {};               // รหัสคำถาม → จำนวนโหวตแต่ละข้อ (ล่าสุด)
 let boardOpen = true, boardBooth = -1;
 async function loadAllVotes() {
@@ -908,17 +908,14 @@ function liveBooth() {
 function renderBoard() {
   const i = liveBooth();
   if (i !== boardBooth) { boardBooth = i; if (i >= 0) loadAllVotes().then(renderBoard); }
-  $("boardBtn").classList.toggle("hidden", i < 0);
-  $("board").classList.toggle("hidden", i < 0 || !boardOpen || !started);
+  const show = i >= 0 && picks[i] !== undefined;   // ยังไม่ตอบซุ้มนี้ = ยังไม่โชว์
+  $("boardBtn").classList.toggle("hidden", !show);
+  $("board").classList.toggle("hidden", !show || !boardOpen || !started);
   $("boardBtn").classList.toggle("on", boardOpen);
-  if (i < 0) return;
+  if (!show) return;
   const b = BOOTHS[i];
   $("boardTitle").textContent = `Booth ${i + 1}`;
   const box = $("boardList"); box.innerHTML = "";
-  if (picks[i] === undefined) {
-    box.innerHTML = `<div class="bd-lock">🔒 Answer booth ${i + 1} to see the live results</div>`;
-    return;
-  }
   const c = liveVotes[window.QW_boothKey(b)] || b.choices.map(() => 0);
   const p = toPct(c), N = c.reduce((a, v) => a + v, 0);
   const top = b.choices.map((_, j) => j).sort((x, y) => c[y] - c[x] || x - y).slice(0, 2);
@@ -930,9 +927,7 @@ function renderBoard() {
     row.querySelector(".t").textContent = (r === 0 && N ? "👑 " : "") + b.choices[j];
     box.appendChild(row);
   });
-  const tot = document.createElement("div"); tot.className = "bd-tot";
-  tot.textContent = N === 1 ? "1 answer" : `${N} answers`;
-  box.appendChild(tot);
+  $("boardN").textContent = `· ${N}`;
 }
 $("boardBtn").onclick = () => { boardOpen = !boardOpen; renderBoard(); };
 $("boardClose").onclick = () => { boardOpen = false; renderBoard(); };
