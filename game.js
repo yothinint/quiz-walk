@@ -768,7 +768,7 @@ const POLL_RARE = ["Love the bold idea!", "A unique point of view!", "Nice — t
 function openQuiz(i) {
   const b = BOOTHS[i];
   const poll = isPoll(b);
-  quizIdx = i; quizOpen = true; quizLocked = false; hostMood = "ok";
+  quizIdx = i; quizOpen = true; quizLocked = false; hostMood = "ok"; liveCard = null;
   input.left = input.right = input.kl = input.kr = false;
   $("qNum").textContent = i + 1;
   $("qText").textContent = b.q;
@@ -788,7 +788,7 @@ function openQuiz(i) {
   });
   $("quiz").classList.remove("hidden");
 }
-function closeQuiz() { quizOpen = false; $("quiz").classList.add("hidden"); }
+function closeQuiz() { quizOpen = false; liveCard = null; $("quiz").classList.add("hidden"); }
 function passBooth() {
   me.c = quizIdx + 1;
   send({ t: "p", c: me.c });
@@ -859,19 +859,84 @@ function showVotes(counts) {
     msg.className = "msg soft";
     return;
   }
-  const N = counts.reduce((a, v) => a + v, 0), p = toPct(counts), k = pv.k;
+  msg.innerHTML = '<span id="qHead"></span> <small id="qLive"></small>';
+  msg.className = "msg good";
+  liveCard = { key: pv.key, idx: pv.idx, k: pv.k, same: pick(POLL_SAME), rare: pick(POLL_RARE) };
+  renderCardVotes(counts);
+}
+const c_isTop = (c, k) => c[k] === Math.max(...c);
+// ผลโหวตบนการ์ดคำถาม: อัปเดตเองทุกครั้งที่มีคนในห้องโหวตเพิ่ม (ระหว่างที่การ์ดยังเปิดอยู่)
+let liveCard = null;
+function renderCardVotes(counts) {
+  const lc = liveCard;
+  if (!lc || !quizOpen || quizIdx !== lc.idx) return;
+  const N = counts.reduce((a, v) => a + v, 0), p = toPct(counts);
   [...$("qChoices").children].forEach((bt, j) => {
     bt.querySelector(".pct").textContent = p[j] + "%";
     requestAnimationFrame(() => bt.style.setProperty("--p", p[j] + "%"));
   });
-  msg.innerHTML = "";
-  const head = N <= 1 ? "You're the first to answer this booth! 🎉" : p[k] === Math.max(...p) ? pick(POLL_SAME) : pick(POLL_RARE);
-  msg.append(head + " ");
-  const sm = document.createElement("small");
-  sm.textContent = N <= 1 ? "1 person has answered so far" : `${N} answered · ${p[k]}% picked the same as you`;
-  msg.append(sm);
-  msg.className = "msg good";
+  const hd = $("qHead");
+  if (hd) hd.textContent = N <= 1 ? "You're the first to answer this booth! 🎉" : c_isTop(counts, lc.k) ? lc.same : lc.rare;
+  const sm = $("qLive");
+  if (sm) sm.innerHTML = `<span class="live">LIVE</span> ${N <= 1 ? "1 person has answered so far" : `${N} answered · ${p[lc.k]}% picked the same as you`}`;
 }
+
+/* ---------------- กระดานผลโหวต live (ปุ่ม 📊 มุมขวาบน) ----------------
+   โชว์เฉพาะซุ้มที่ผู้เล่นตอบไปแล้ว (ซุ้มที่ยังไม่ตอบจะซ่อนผล ไม่ให้ชี้นำคำตอบ) */
+const liveVotes = {};               // รหัสคำถาม → จำนวนโหวตแต่ละข้อ (ล่าสุด)
+let boardOpen = false;
+async function loadAllVotes() {
+  try {
+    const r = await fetch(`${SERVER.replace(/^ws/, "http")}/votes?room=${encodeURIComponent(ROOM)}`, { cache: "no-store" });
+    Object.assign(liveVotes, await r.json());
+  } catch {}
+}
+function onLiveVotes(key, c) {
+  liveVotes[key] = c;
+  BOOTHS.forEach((b, i) => {
+    if (isPoll(b) && picks[i] !== undefined && window.QW_boothKey(b) === key) matched[i] = isMajority(c, picks[i]);
+  });
+  if (liveCard && liveCard.key === key) renderCardVotes(c);
+  if (boardOpen) renderBoard();
+}
+function renderBoard() {
+  const box = $("boardList"); box.innerHTML = "";
+  BOOTHS.forEach((b, i) => {
+    if (!isPoll(b)) return;
+    const el = document.createElement("div"); el.className = "bd";
+    const head = document.createElement("div"); head.className = "bd-q";
+    head.innerHTML = `<b>Booth ${i + 1}</b> `; head.append(b.q);
+    el.appendChild(head);
+    if (picks[i] === undefined) {
+      const lk = document.createElement("div"); lk.className = "bd-lock";
+      lk.textContent = "🔒 Answer this booth to see the results";
+      el.appendChild(lk);
+    } else {
+      const c = liveVotes[window.QW_boothKey(b)] || b.choices.map(() => 0);
+      const p = toPct(c), N = c.reduce((a, v) => a + v, 0), top = Math.max(...c);
+      b.choices.forEach((ch, j) => {
+        const r = document.createElement("div");
+        r.className = "bd-row" + (j === picks[i] ? " mine" : "") + (N && c[j] === top ? " top" : "");
+        r.style.setProperty("--p", p[j] + "%");
+        r.innerHTML = `<span class="t"></span><span class="n">${p[j]}%</span>`;
+        r.querySelector(".t").textContent = (j === picks[i] ? "✓ " : "") + ch;
+        el.appendChild(r);
+      });
+      const tot = document.createElement("div"); tot.className = "bd-tot";
+      tot.textContent = `${N} answered`;
+      el.appendChild(tot);
+    }
+    box.appendChild(el);
+  });
+}
+function toggleBoard(on) {
+  boardOpen = on ?? !boardOpen;
+  $("board").classList.toggle("hidden", !boardOpen);
+  $("boardBtn").classList.toggle("on", boardOpen);
+  if (boardOpen) { renderBoard(); loadAllVotes().then(() => boardOpen && renderBoard()); }
+}
+$("boardBtn").onclick = () => toggleBoard();
+$("boardClose").onclick = () => toggleBoard(false);
 $("qNext").onclick = passBooth;
 function answer(ch, bt) {
   if (quizLocked || bt.disabled) return;
@@ -1067,7 +1132,13 @@ function onMsg(m) {
       }
       break;
     case "votes":
-      if (pendingVote && m.k === pendingVote.key && Array.isArray(m.c)) showVotes(m.c);
+      if (!Array.isArray(m.c)) break;
+      if (pendingVote && m.k === pendingVote.key) showVotes(m.c);
+      onLiveVotes(m.k, m.c);
+      break;
+    case "votesclear":
+      for (const k in liveVotes) delete liveVotes[k];
+      if (boardOpen) renderBoard();
       break;
     case "full":
       toast("This room is full — try another one with ?room=name");

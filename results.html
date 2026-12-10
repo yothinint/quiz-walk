@@ -35,11 +35,11 @@
 <body>
 <main>
   <h1>Player votes</h1>
-  <p class="sub">Room <b id="room">main</b> · updates every 5 seconds · <a href="./" id="playLink">Play the game →</a></p>
+  <p class="sub">Room <b id="room">main</b> · updates every 2 seconds · <a href="./" id="playLink">Play the game →</a></p>
   <div id="list"></div>
   <p class="foot" id="status">Loading…</p>
 </main>
-<script src="questions.js?v=14"></script>
+<script src="questions.js?v=15"></script>
 <script>
 (() => {
   const params = new URLSearchParams(location.search);
@@ -97,7 +97,7 @@
   }
   if (!cards.length) list.innerHTML = '<p class="empty">There are no opinion polls right now</p>';
   load();
-  setInterval(load, 5000);
+  setInterval(load, 2000);
 })();
 </script>
 </body>

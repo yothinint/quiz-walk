@@ -95,6 +95,16 @@ export class Room extends DurableObject {
     const data = JSON.stringify(msg);
     for (const s of this.players(except)) { try { s.send(data); } catch {} }
   }
+  // ผลโหวตแบบ live: รวมโหวตที่เข้ามาภายใน 0.4 วินาทีแล้วส่งให้ทุกคนในห้องทีเดียว
+  queueVotes(key, c) {
+    (this.voteQ ||= new Map()).set(key, c);
+    if (this.voteTimer) return;
+    this.voteTimer = setTimeout(() => {
+      this.voteTimer = null;
+      for (const [k, cc] of this.voteQ) this.broadcast(null, { t: "votes", k, c: cc, live: 1 });
+      this.voteQ.clear();
+    }, 400);
+  }
   async gates() {
     const g = (await this.ctx.storage.get("gates")) || [];
     return Array.from({ length: MAX_GATES }, (_, i) => !!g[i]);
@@ -165,6 +175,7 @@ export class Room extends DurableObject {
       case "clearvotes": {
         const all = await this.ctx.storage.list({ prefix: "v:" });
         await this.ctx.storage.delete([...all.keys()]);
+        this.broadcast(null, { t: "votesclear" });
         break;
       }
     }
@@ -254,6 +265,7 @@ export class Room extends DurableObject {
           v.c[ch]++;
           if (a.pid && (prev !== undefined || Object.keys(v.by).length < 5000)) v.by[a.pid] = ch;
           await this.ctx.storage.put(sk, v);
+          this.queueVotes(key, v.c);
         }
         ws.send(JSON.stringify({ t: "votes", k: key, c: v.c }));
         break;
