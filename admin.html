@@ -120,7 +120,7 @@
       </div>
       <div class="botroom">👀 บอทอยู่ในห้อง <b id="botRoom">main</b> · ผู้เล่นต้องเข้าเกมด้วยลิงก์นี้ถึงจะเห็นบอท<br>
         <a id="botLink" href="./" target="_blank"></a> <button class="ghost" id="botCopy" style="padding:4px 10px;font-size:13px">คัดลอกลิงก์</button></div>
-      <label class="row" style="margin-top:10px;font-size:14px;gap:6px"><input type="checkbox" id="botVote" style="width:auto" checked> ให้บอทโหวตด้วย (ทยอยโหวตตอนตอบที่ซุ้ม ผลจะถูกนับรวมในผลโหวตจริง)</label>
+      <label class="row" style="margin-top:10px;font-size:14px;gap:6px"><input type="checkbox" id="botVote" style="width:auto" checked autocomplete="off"> ให้บอทโหวตด้วย (โหวตตอนตอบที่ซุ้ม แล้วเปลี่ยนใจไปเรื่อย ๆ ระหว่างที่ซุ้มนั้นเปิดอยู่ ผลจะถูกนับรวมในผลโหวตจริง)</label>
       <p class="muted" style="margin:6px 0 0">ทดสอบเสร็จแล้ว กด "เก็บบอททั้งหมด" แล้วกด "เริ่มรอบใหม่" เพื่อล้างชื่อบอทออกจากลำดับเส้นชัย · บอทโหวตด้วย ให้กด "ล้างผลโหวต" ก่อนเริ่มงานจริงด้วย</p>
     </section>
 
@@ -138,7 +138,7 @@
   </div>
 </main>
 <script src="questions.js?v=17"></script>
-<script src="bots.js?v=17"></script>
+<script src="bots.js?v=18"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -313,6 +313,7 @@
     if (ROOM === "main" && !confirm("นี่คือห้องจริง (main) ผู้เล่นทุกคนจะเห็นบอทด้วย\n\nถ้าจะลองเฉย ๆ เปิดห้องทดสอบได้ที่ admin.html?room=test\n\nปล่อยบอทในห้อง main เลยไหม?")) return;
     window.QW_Bots.add(n, { room: ROOM, vote: $("botVote").checked, onChange: botUi });
   };
+  $("botVote").checked = true; // กันเบราว์เซอร์จำค่าเก่าตอนรีเฟรช
   $("botVote").onchange = () => window.QW_Bots.setVote($("botVote").checked);
   $("botClear").onclick = () => window.QW_Bots.clear();
   setInterval(botUi, 1000);

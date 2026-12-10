@@ -17,6 +17,22 @@ window.QW_Bots = (function () {
     for (let i = w.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [w[i], w[j]] = [w[j], w[i]]; }
     return w;
   });
+  // ความชอบของบอทค่อย ๆ เปลี่ยนไปเรื่อย ๆ → เปอร์เซ็นต์ขยับตลอด บางทีข้อนำก็สลับกัน
+  function drift() {
+    for (const w of LEAN) {
+      for (let j = 0; j < w.length; j++) w[j] = Math.max(0.05, w[j] + rnd(-0.07, 0.07));
+      const sum = w.reduce((a, v) => a + v, 0);
+      for (let j = 0; j < w.length; j++) w[j] /= sum;
+    }
+  }
+  // ซุ้มที่กำลังตอบกันอยู่ = ซุ้มล่าสุดที่แอดมินเปิดที่กั้น
+  const liveIdx = (b) => { for (let i = RACE - 1; i >= 0; i--) if (b.gates[i]) return i; return -1; };
+  function castVote(b, i) {
+    const bo = BOOTHS[i];
+    if (bo.answer || b.ws.readyState !== 1) return;
+    b.ws.send(JSON.stringify({ t: "vote", k: window.QW_boothKey(bo), n: bo.choices.length, c: lean(i) }));
+    b.nextVote = performance.now() + rnd(3000, 10000);
+  }
   const lean = (i) => { let r = Math.random(); const w = LEAN[i]; for (let j = 0; j < w.length; j++) { r -= w[j]; if (r < 0) return j; } return w.length - 1; };
 
   let room = "main", vote = true, seq = 0, timer = null, onChange = () => {};
@@ -63,13 +79,16 @@ window.QW_Bots = (function () {
   }
 
   function step(b, dt, now) {
-    if (!b.ready || b.fin) return;
+    if (!b.ready) return;
+    // ตอบซุ้มที่เปิดล่าสุดไปแล้ว → เปลี่ยนใจโหวตใหม่ทุก 3–10 วินาที (จนกว่าแอดมินจะเริ่มวิ่งแข่ง)
+    const li = liveIdx(b);
+    if (vote && li >= 0 && b.c > li && !b.gates[RACE] && now >= (b.nextVote || 0)) castVote(b, li);
+    if (b.fin) return;
     let target, speed = b.speed;
     if (b.think > 0) {                         // ยืนตอบคำถามที่ซุ้ม
       b.think -= dt * 1000;
       if (b.think <= 0) {
-        const bo = BOOTHS[b.c];
-        if (vote && !bo.answer) b.ws.send(JSON.stringify({ t: "vote", k: window.QW_boothKey(bo), n: bo.choices.length, c: lean(b.c) }));
+        if (vote) castVote(b, b.c);
         b.c++;
         b.ws.send(JSON.stringify({ t: "p", c: b.c }));
       }
@@ -98,9 +117,10 @@ window.QW_Bots = (function () {
     b.sent = { x, w: walking }; b.lastSend = now;
   }
 
-  let last = 0;
+  let last = 0, lastDrift = 0;
   function loop() {
     const now = performance.now();
+    if (now - lastDrift > 3000) { lastDrift = now; drift(); }
     const dt = Math.min(3, (now - last) / 1000); last = now;
     for (const b of bots) step(b, dt, now);
   }
