@@ -121,6 +121,7 @@ h2 { margin: 6px 0 10px; font-size: 26px; font-weight: 600; }
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
 .choice .no, .choice .pct { display: none; }
 #qText.long { font-size: 24px; letter-spacing: 0; line-height: 1.35; }
+#qText.xlong { font-size: 20px; }
 
 /* ตัวเลือกแบบรายการ (ข้อความยาว / โพลความเห็น) */
 .choices.list { grid-template-columns: 1fr; gap: 8px; }

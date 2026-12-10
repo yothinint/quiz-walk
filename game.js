@@ -15,9 +15,9 @@ const COUNTDOWN = 3;                            // นับถอยหลั�
 const SPEED = 260;     // ความเร็วเดิน (พิกเซล/วินาที)
 const GATE_GAP = 46;   // หยุดหน้าซุ้มกี่พิกเซล
 // ช่วงวิ่งแข่งหลังซุ้มสุดท้าย: ความเร็ว = จำนวนแตะต่อวินาที × RACE_PX (แตะพร้อมกันนับได้สูงสุด 3 นิ้ว)
-const RACE_PX = 26, RACE_MAX_RATE = 24, RACE_WINDOW = 0.8;
-// โบนัสลับ: ตอบตรงกับคนส่วนใหญ่ 1 ข้อ = เร็วขึ้น 2%, 2 ข้อ = 5% (ไม่แจ้งผู้เล่น)
-const BONUS = [1, 1.02, 1.05];
+const RACE_PX = 13, RACE_MAX_RATE = 24, RACE_WINDOW = 0.8;
+// โบนัสลับ: จำนวนข้อที่ตอบตรงกับคนส่วนใหญ่ → เร็วขึ้น 0 / 2 / 5 / 7 / 9 / 10% (ไม่แจ้งผู้เล่น)
+const BONUS = [1, 1.02, 1.05, 1.07, 1.09, 1.10];
 /* ============================================================ */
 
 const COLORS = ["#fff4e0", "#ffcfa3", "#ffe797", "#cfe8a8", "#ace0d6", "#b5d8f7", "#d8c9f2", "#fcc6da"]; // โทนพาสเทล
@@ -65,7 +65,7 @@ let picks = [];                     // ข้อที่ผู้เล่น�
 let matched = [];                   // ซุ้มไหนตอบตรงกับคนส่วนใหญ่
 let racing = false, raceV = 0, raceGoT = -9, raceStartAt = -9;
 const taps = [];                    // เวลาที่แตะในช่วงวิ่งแข่ง
-const speedMult = () => BONUS[Math.min(2, matched.filter(Boolean).length)];
+const speedMult = () => BONUS[Math.min(BONUS.length - 1, matched.filter(Boolean).length)];
 const particles = [];
 const dust = []; // ฝุ่นฟุ้งหลังเท้าตอนวิ่งแข่ง
 let dustT = 0;
@@ -180,16 +180,20 @@ function tileX(im, scale, par, top) {
   }
 }
 const GROUND_S = 0.38, GROUND_PATH = 225; // แถวพิกเซลของกลางทางเดินในภาพ ground
-const DECOR = [
-  ["tree", 80, 150], ["flowers", 330, 50], ["fence", 450, 55], ["tree", 560, 150], ["scarecrow", 680, 110],
-  ["flowers", 1190, 50], ["barrow", 1250, 70], ["tree", 1340, 150],
-  // ช่วงวิ่งแข่ง
-  ["tree", 2060, 150], ["basket", 2170, 55], ["can", 2290, 42], ["tree", 2400, 150],
-  ["fence", 2550, 55], ["scarecrow", 2720, 110], ["flowers", 2850, 50], ["tree", 2980, 150], ["barrow", 3150, 70],
-  ["flowers", 3300, 50], ["tree", 3430, 150], ["fence", 3600, 55], ["basket", 3760, 55], ["tree", 3900, 150],
-  ["scarecrow", 4060, 110], ["flowers", 4200, 50], ["can", 4330, 42], ["tree", 4450, 150], ["flowers", 4950, 50],
-  ["tree", 5040, 150],
-];
+// ของตกแต่งข้างทาง: วางเรียงอัตโนมัติตลอดโลก เว้นช่วงซุ้ม ที่กั้น จุดเริ่มวิ่ง และเส้นชัย (เพิ่ม/ย้ายซุ้มแล้วไม่ต้องแก้ตรงนี้)
+const DECOR = (() => {
+  const seq = [["tree", 150], ["flowers", 50], ["fence", 55], ["tree", 150], ["scarecrow", 110], ["flowers", 50],
+    ["barrow", 70], ["tree", 150], ["basket", 55], ["can", 42]];
+  const busy = [[START_X - 190, START_X + 40], [RACE_START - 110, RACE_START + 200], [FINISH_X - 200, FINISH_X + 200],
+    ...BOOTHS.map((b) => [b.x - GATE_OFFSET - 100, b.x + 170])];
+  const out = [];
+  for (let x = 80, k = 0; x < WORLD_W; x += 130 + ((k * 37) % 70)) {
+    if (busy.some(([a, b]) => x > a && x < b)) continue;
+    const [n, h] = seq[k++ % seq.length];
+    out.push([n, x, h]);
+  }
+  return out;
+})();
 function drawSceneArt() {
   const PY = GY + 20; // เส้นที่ตัวละครยืน
   c.fillStyle = "#4bb8b0"; c.fillRect(0, 0, W, H);
@@ -378,7 +382,7 @@ function drawChar(ctx, x, y, look, f, phase, walking, tt, seed = 0, mood = "ok",
 
 function drawTag(x, y, name, isMe, stars, total) {
   c.font = `500 14px ${FONT}`;
-  const label = name + (stars ? "  " + "⭐".repeat(Math.min(stars, total)) : "");
+  const label = name + (stars ? (total > 3 ? `  ⭐${Math.min(stars, total)}` : "  " + "⭐".repeat(Math.min(stars, total))) : "");
   const w = c.measureText(label).width + 18;
   c.fillStyle = isMe ? "rgba(255,138,61,.95)" : "rgba(255,248,236,.92)";
   rr(c, x - w / 2, y - 22, w, 24, 12); c.fill();
@@ -399,7 +403,7 @@ function drawEmote(x, y, e, life) {
 
 /* ---------------- ฉาก ---------------- */
 const clouds = Array.from({ length: 8 }, (_, i) => ({ x: i * 420 + Math.random() * 200, y: 40 + Math.random() * 120, s: 0.7 + Math.random() * 0.6 }));
-const trees = [90, 480, 700, 1290, 1420, 1930, 2120, 2560, 2690];
+const trees = DECOR.filter((d) => d[0] === "tree").map((d) => d[1]);
 let seedN = 7; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
 const flowers = Array.from({ length: 60 }, () => ({ x: rnd() * WORLD_W, dy: 14 + rnd() * 40, col: pick(["#ff7aa2", "#ffd54f", "#fff", "#b39ddb"]) }));
 
@@ -768,7 +772,7 @@ function openQuiz(i) {
   input.left = input.right = input.kl = input.kr = false;
   $("qNum").textContent = i + 1;
   $("qText").textContent = b.q;
-  $("qText").className = b.q.length > 12 ? "long" : "";
+  $("qText").className = b.q.length > 60 ? "long xlong" : b.q.length > 12 ? "long" : "";
   $("qBubble").textContent = pick(poll ? POLL_ASK : ASK);
   $("qMsg").textContent = ""; $("qMsg").className = "msg";
   $("qNext").classList.add("hidden"); $("qLater").classList.remove("hidden");

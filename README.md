@@ -27,10 +27,9 @@
 
 ```js
 window.QW_BOOTHS = [
-  { x: 1000, q: "โอ้กะจู๋เพิ่มเมนูอะไรดี",
-    choices: ["ซอฟต์คุกกี้ผัก", "เฟรนฟรายต้ม", "แตงกวาน้ำมันงา", "พิซซ่าหน้าผักรวม"] },
-  { x: 1650, q: "โอ้กะจู๋ควรทำ Marketing อย่างไร",
-    choices: ["ขยายสาขา", "ลดปริมาณอาหาร", "จัดโปรโมชั่น", "ยิง AD"] },
+  { x: 1000, q: "If you were the business owner, what would you fix first: pricing, profit margins, or customer trust?",
+    choices: ["Pricing", "Profit margins", "Customer trust"] },
+  // ... ซุ้ม 2–5 (x: 1650, 2300, 2950, 3600)
 ];
 ```
 
